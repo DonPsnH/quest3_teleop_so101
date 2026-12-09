@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quest 3 LeRobot AR Leader &amp; Digital Twin</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1017;
+      --panel: #161b26;
+      --border: #262f42;
+      --accent: #4f8cff;
+      --twin: #8b5cf6;
+      --ok: #2ecc71;
+      --warn: #f39c12;
+      --err: #e74c3c;
+      --text: #eef1f7;
+      --muted: #8b95a7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+    }
+    .wrap { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.3rem; }
+    h2 { margin: 0 0 10px; font-size: 1rem; color: #cfd8ea; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #232a3b;
+    }
+    .pill.ok { background: rgba(46, 204, 113, 0.2); color: var(--ok); }
+    .pill.twin { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
+    .pill.warn { background: rgba(243, 156, 18, 0.2); color: var(--warn); }
+    .pill.err { background: rgba(231, 76, 60, 0.2); color: var(--err); }
+    button {
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button.secondary { background: #242b3c; color: var(--text); border-color: #323c54; }
+    button.danger { background: #c0392b; color: #fff; }
+    button.active { background: #2ecc71; color: #0a1710; }
+    button.twin-active { background: var(--twin); color: #fff; }
+    .cams-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .cam-box {
+      background: #0f131c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .cam-box img { width: 100%; border-radius: 6px; display: block; background: #000; }
+    .cam-title { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+    pre {
+      background: #0e1118;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      overflow-x: auto;
+      margin: 8px 0 0;
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 95px 1fr 54px;
+      gap: 10px;
+      align-items: center;
+      margin: 5px 0;
+      font-size: 0.84rem;
+    }
+    canvas#xrCanvas { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Quest 3 AR Leader &amp; Holistic Digital Twin</h1>
+      <div class="sub">
+        Test safely on the full URDF <b>AR Digital Twin</b> or switch live to the <b>Physical Follower Robot</b> inside Quest 3 AR.
+      </div>
+      <div class="row">
+        <span id="wsStatus" class="pill warn">WS: Connecting...</span>
+        <span id="xrStatus" class="pill">XR: Idle</span>
+        <span id="targetPill" class="pill twin">Target: TWIN ONLY</span>
+        <span id="modePill" class="pill">Mode: single (right)</span>
+        <span id="yawPill" class="pill">Front Yaw: 0.0&deg;</span>
+        <span id="fpsPill" class="pill">0 Hz</span>
+      </div>
+      <div class="row">
+        <button id="enterXrBtn">Enter AR Workspace</button>
+        <button id="btnTargetTwin" class="twin-active">Twin Only</button>
+        <button id="btnTargetRobot" class="secondary">Live Robot</button>
+        <button id="btnHandLeft" class="secondary">Master: Left</button>
+        <button id="btnHandRight" class="secondary">Master: Right</button>
+        <button id="btnModeBi" class="secondary">Bimanual</button>
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <button id="btnCalFront" class="secondary">Set Front (+X)</button>
+        <button id="btnHome" class="secondary">Home</button>
+        <button id="btnTorque" class="secondary">Relax Motors</button>
+        <button id="btnZeroTwin" class="secondary">Zero to Twin</button>
+        <button id="btnSaveData" class="secondary">Save Live Data</button>
+        <button id="btnPause" class="danger">Pause</button>
+        <button id="btnShutdown" class="danger">Disconnect &amp; Power Off</button>
+        <button id="simToggleBtn" class="secondary">Desktop Test Mode</button>
+      </div>
+      <div class="sub" style="margin-bottom:0; background:#0f141f; border:1px solid #262f42; border-radius:10px; padding:10px 12px; line-height:1.5;">
+        <b>Quick Guide (all controls also inside AR):</b><br/>
+        &bull; <b>Align Real Arm to Twin:</b> Tap <b>Home</b> &rarr; <b>Relax Motors</b> &rarr; hold real arm in &lceil; L-pose matching yellow twin &rarr; tap <b>Zero to Twin</b>.<br/>
+        &bull; <b>Teleop:</b> Hold <b>Grip</b> to move &middot; <b>Trigger</b> = gripper &middot; <b>A/X</b> = Home &middot; <b>B/Y</b> = 6-DoF/3-DoF &middot; <b>Stick Click</b> = toggle AR dock.<br/>
+        &bull; <b>Move AR UI / Twin:</b> Point + <b>Trigger</b> on cameras/data/dock bar (or unlock Twin first); <b>Stick Y</b> = resize, <b>Stick X</b> = rotate twin &middot; tap <b>UI</b> to save.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Holistic Robot Model &amp; LeRobot Cameras</h2>
+      <div id="modelSummary" class="sub" style="margin-bottom:6px;">Loading holistic URDF robot model...</div>
+      <div id="devicesSummary" class="sub" style="margin-bottom:6px;">Discovering follower arm(s) &amp; cameras...</div>
+      <div id="camsGrid" class="cams-grid"></div>
+      <pre id="telemetry">Waiting for controller stream...</pre>
+    </div>
+
+    <div id="simPanel" class="card" style="display:none;">
+      <h2>Desktop Simulator (no headset needed)</h2>
+      <div class="slider-row"><span>X (right)</span><input id="simX" type="range" min="-0.3" max="0.3" step="0.005" value="0"><span id="simXv">0.00</span></div>
+      <div class="slider-row"><span>Y (up)</span><input id="simY" type="range" min="-0.3" max="0.3" step="0.005" value="0"><span id="simYv">0.00</span></div>
+      <div class="slider-row"><span>Z (back)</span><input id="simZ" type="range" min="-0.3" max="0.3" step="0.005" value="0"><span id="simZv">0.00</span></div>
+      <div class="slider-row"><span>Head Yaw</span><input id="simYaw" type="range" min="-3.14" max="3.14" step="0.05" value="0"><span id="simYawv">0.00</span></div>
+      <div class="slider-row"><span>Trigger</span><input id="simTrig" type="range" min="0" max="1" step="0.02" value="0"><span id="simTrigv">0.00</span></div>
+      <div class="row" style="margin-top:8px;">
+        <button id="simGripBtn" class="secondary">Clutch: OFF</button>
+        <button id="simHomeBtn" class="secondary">Send Home (A)</button>
+      </div>
+    </div>
+  </div>
+  <canvas id="xrCanvas"></canvas>
+
+  <script>
+  (() => {
+    // -------------------------------------------------------------------------
+    // Shared state synced with Python Quest3Leader
+    // -------------------------------------------------------------------------
+    const appState = {
+      mode: "single",
+      config_mode: "single",
+      hand: "right",
+      swap_bimanual: false,
+      control_target: "twin", // "twin" | "robot"
+      show_twin: true,
+      show_telemetry: true,
+      head_yaw_rad: 0.0,
+      calibrated: false,
+      paused: false,
+      position_scale: 0.65,
+      orientation_enabled: true,
+      invert_gripper: true,
+      robot_model_summary: { name: "", links: 0, joints: 0, transmissions: 0, total_mass_kg: 0, has_meshes: false },
+      devices: { robots: [], cameras: [] },
+      layout: {},
+    };
+
+    const twinJoints = { left: {}, right: {} };
+    const liveRobotData = { cmd_action: {}, robot_obs: { joints: {}, hz: {} }, robots: [] };
+    let telemetryDirty = true;
+    let lastTelemetryDrawMs = 0;
+    let holisticModel = null; // Full parsed JSON from /api/robot_model
+    const meshDataCache = new Map(); // url -> Float32Array [px,py,pz,nx,ny,nz,...]
+    const meshGpuCache = new Map();  // url -> { vao, count }
+    let meshesLoadedCount = 0;
+    let meshesTotalCount = 0;
+
+    // UI Elements (2D companion page)
+    const wsStatus = document.getElementById("wsStatus");
+    const xrStatus = document.getElementById("xrStatus");
+    const targetPill = document.getElementById("targetPill");
+    const modePill = document.getElementById("modePill");
+    const yawPill = document.getElementById("yawPill");
+    const fpsPill = document.getElementById("fpsPill");
+    const telemetryEl = document.getElementById("telemetry");
+    const modelSummary = document.getElementById("modelSummary");
+    const devicesSummary = document.getElementById("devicesSummary");
+    const camsGrid = document.getElementById("camsGrid");
+    const enterXrBtn = document.getElementById("enterXrBtn");
+    const btnTargetTwin = document.getElementById("btnTargetTwin");
+    const btnTargetRobot = document.getElementById("btnTargetRobot");
+    const btnHandLeft = document.getElementById("btnHandLeft");
+    const btnHandRight = document.getElementById("btnHandRight");
+    const btnModeBi = document.getElementById("btnModeBi");
+    const btnCalFront = document.getElementById("btnCalFront");
+    const btnHome = document.getElementById("btnHome");
+    const btnTorque = document.getElementById("btnTorque");
+    const btnZeroTwin = document.getElementById("btnZeroTwin");
+    const btnSaveData = document.getElementById("btnSaveData");
+    const btnPause = document.getElementById("btnPause");
+    const btnShutdown = document.getElementById("btnShutdown");
+    const simToggleBtn = document.getElementById("simToggleBtn");
+    const simPanel = document.getElementById("simPanel");
+
+    let ws = null;
+    let xrSession = null;
+    let xrRefSpace = null;
+    let gl = null;
+    let sentFrames = 0;
+    let lastFpsTime = performance.now();
+    const activeGamepads = { left: null, right: null };
+    let latestHead = { pos: [0, 1.4, 0], quat: [0, 0, 0, 1], yaw: 0 };
+
+    const cameraFeeds = new Map();
+
+    function sendCommand(action, extra = {}) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "command", action, ...extra }));
+      }
+    }
+
+    function update2DStatus() {
+      const isTwin = appState.control_target === "twin";
+      targetPill.textContent = isTwin ? "Target: TWIN ONLY" : "Target: LIVE ROBOT";
+      targetPill.className = isTwin ? "pill twin" : "pill ok";
+      btnTargetTwin.className = isTwin ? "twin-active" : "secondary";
+      btnTargetRobot.className = isTwin ? "secondary" : "active";
+
+      modePill.textContent = appState.mode === "bimanual"
+        ? `Mode: bimanual${appState.swap_bimanual ? " (swapped)" : ""}`
+        : `Mode: single (${appState.hand})`;
+      yawPill.textContent = `Front Yaw: ${(appState.head_yaw_rad * 180 / Math.PI).toFixed(1)}°`;
+      yawPill.className = appState.calibrated ? "pill ok" : "pill warn";
+
+      btnHandLeft.className = (appState.mode === "single" && appState.hand === "left") ? "active" : "secondary";
+      btnHandRight.className = (appState.mode === "single" && appState.hand === "right") ? "active" : "secondary";
+      btnModeBi.className = (appState.mode === "bimanual") ? "active" : "secondary";
+      btnPause.textContent = appState.paused ? "Resume" : "Pause";
+      btnPause.className = appState.paused ? "active" : "danger";
+      btnTorque.textContent = appState.torque_relaxed ? "Enable Torque" : "Relax Motors";
+      btnTorque.className = appState.torque_relaxed ? "active" : "secondary";
+
+      const ms = appState.robot_model_summary || {};
+      modelSummary.textContent = ms.name
+        ? `Model: ${ms.name}  |  ${ms.links} links, ${ms.joints} joints, ${ms.transmissions} transmissions, ${ms.total_mass_kg} kg  |  Meshes: ${meshesLoadedCount}/${meshesTotalCount}`
+        : "No URDF model loaded";
+
+      const robots = (appState.devices && appState.devices.robots) || [];
+      const cams = (appState.devices && appState.devices.cameras) || [];
+      const rTxt = robots.length
+        ? robots.map(r => `${r.name}${r.port ? " (" + r.port + ")" : ""} [${r.connected ? "OK" : "OFF"}]`).join(", ")
+        : "No physical follower arm connected (Twin-Only ready)";
+      const cTxt = cams.length ? cams.map(c => c.name).join(", ") : "None";
+      devicesSummary.textContent = `Arms: ${rTxt}  |  Cameras: ${cTxt}`;
+      dockDirty = true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Holistic URDF Model + Binary/ASCII STL Loader
+    // -------------------------------------------------------------------------
+    function parseSTL(buffer) {
+      const dv = new DataView(buffer);
+      if (buffer.byteLength >= 84) {
+        const triCount = dv.getUint32(80, true);
+        if (84 + triCount * 50 === buffer.byteLength && triCount > 0) {
+          const out = new Float32Array(triCount * 18);
+          let off = 84, ptr = 0;
+          for (let i = 0; i < triCount; i++) {
+            let nx = dv.getFloat32(off, true);
+            let ny = dv.getFloat32(off + 4, true);
+            let nz = dv.getFloat32(off + 8, true);
+            const v0x = dv.getFloat32(off + 12, true), v0y = dv.getFloat32(off + 16, true), v0z = dv.getFloat32(off + 20, true);
+            const v1x = dv.getFloat32(off + 24, true), v1y = dv.getFloat32(off + 28, true), v1z = dv.getFloat32(off + 32, true);
+            const v2x = dv.getFloat32(off + 36, true), v2y = dv.getFloat32(off + 40, true), v2z = dv.getFloat32(off + 44, true);
+            if (nx * nx + ny * ny + nz * nz < 1e-10) {
+              const ux = v1x - v0x, uy = v1y - v0y, uz = v1z - v0z;
+              const wx = v2x - v0x, wy = v2y - v0y, wz = v2z - v0z;
+              nx = uy * wz - uz * wy; ny = uz * wx - ux * wz; nz = ux * wy - uy * wx;
+              const l = Math.hypot(nx, ny, nz) || 1;
+              nx /= l; ny /= l; nz /= l;
+            }
+            out[ptr++] = v0x; out[ptr++] = v0y; out[ptr++] = v0z; out[ptr++] = nx; out[ptr++] = ny; out[ptr++] = nz;
+            out[ptr++] = v1x; out[ptr++] = v1y; out[ptr++] = v1z; out[ptr++] = nx; out[ptr++] = ny; out[ptr++] = nz;
+            out[ptr++] = v2x; out[ptr++] = v2y; out[ptr++] = v2z; out[ptr++] = nx; out[ptr++] = ny; out[ptr++] = nz;
+            off += 50;
+          }
+          return out;
+        }
+      }
+      // ASCII STL fallback
+      const text = new TextDecoder().decode(buffer);
+      const verts = [];
+      const re = /vertex\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)/g;
+      let m;
+      const tri = [];
+      while ((m = re.exec(text)) !== null) {
+        tri.push([parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])]);
+        if (tri.length === 3) {
+          const [a, b, c] = tri;
+          const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+          const wx = c[0]-a[0], wy = c[1]-a[1], wz = c[2]-a[2];
+          let nx = uy*wz - uz*wy, ny = uz*wx - ux*wz, nz = ux*wy - uy*wx;
+          const l = Math.hypot(nx, ny, nz) || 1;
+          nx /= l; ny /= l; nz /= l;
+          for (const v of tri) verts.push(v[0], v[1], v[2], nx, ny, nz);
+          tri.length = 0;
+        }
+      }
+      return new Float32Array(verts);
+    }
+
+    async function loadHolisticRobotModel() {
+      try {
+        const res = await fetch("/api/robot_model");
+        if (!res.ok) return;
+        holisticModel = await res.json();
+        const uniqueUrls = new Set();
+        for (const link of (holisticModel.links || [])) {
+          for (const vis of (link.visuals || [])) {
+            if (vis.geometry && vis.geometry.type === "mesh" && vis.geometry.url) {
+              uniqueUrls.add(vis.geometry.url);
+            }
+          }
+        }
+        meshesTotalCount = uniqueUrls.size;
+        meshesLoadedCount = 0;
+        update2DStatus();
+
+        await Promise.all([...uniqueUrls].map(async (url) => {
+          if (meshDataCache.has(url)) { meshesLoadedCount++; return; }
+          try {
+            const r = await fetch(url);
+            if (!r.ok) return;
+            const buf = await r.arrayBuffer();
+            meshDataCache.set(url, parseSTL(buf));
+            meshesLoadedCount++;
+            update2DStatus();
+          } catch (_) {}
+        }));
+        update2DStatus();
+      } catch (_) {}
+    }
+
+    // -------------------------------------------------------------------------
+    // WebSocket connection (JSON telemetry/commands + Binary JPEG cameras)
+    // -------------------------------------------------------------------------
+    function wsUrl() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${location.host}/ws`;
+    }
+
+    function connectWS() {
+      ws = new WebSocket(wsUrl());
+      ws.binaryType = "arraybuffer";
+      ws.onopen = () => {
+        wsStatus.textContent = "WS: Connected";
+        wsStatus.className = "pill ok";
+        loadHolisticRobotModel();
+      };
+      ws.onclose = () => {
+        wsStatus.textContent = "WS: Reconnecting...";
+        wsStatus.className = "pill warn";
+        setTimeout(connectWS, 1000);
+      };
+      ws.onerror = () => {
+        wsStatus.textContent = "WS: Error";
+        wsStatus.className = "pill err";
+      };
+      ws.onmessage = (evt) => {
+        if (evt.data instanceof ArrayBuffer) {
+          handleBinaryCameraFrame(evt.data);
+          return;
+        }
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "state") {
+            Object.assign(appState, msg);
+            applySavedPanelLayout(appState.layout);
+            update2DStatus();
+          } else if (msg.type === "twin_state" && msg.arms) {
+            if (msg.arms.left) twinJoints.left = msg.arms.left;
+            if (msg.arms.right) twinJoints.right = msg.arms.right;
+            if (msg.cmd_action) liveRobotData.cmd_action = msg.cmd_action;
+            if (msg.robot_obs) liveRobotData.robot_obs = msg.robot_obs;
+            if (msg.robots) liveRobotData.robots = msg.robots;
+            telemetryDirty = true;
+            if (!xrSession && !simActive) update2DTelemetry();
+          } else if (msg.type === "robot_model_updated") {
+            meshDataCache.clear();
+            meshGpuCache.clear();
+            loadHolisticRobotModel();
+          } else if (msg.type === "haptic") {
+            const hands = msg.hand ? [msg.hand] : ["left", "right"];
+            for (const h of hands) {
+              const gp = activeGamepads[h];
+              if (gp && gp.hapticActuators && gp.hapticActuators[0]) {
+                gp.hapticActuators[0].pulse(msg.intensity ?? 0.35, msg.duration_ms ?? 35);
+              }
+            }
+          }
+        } catch (_) {}
+      };
+    }
+
+    function handleBinaryCameraFrame(buf) {
+      if (buf.byteLength < 4) return;
+      const view = new DataView(buf);
+      const nameLen = view.getUint16(0, false);
+      if (buf.byteLength < 2 + nameLen) return;
+      const name = new TextDecoder().decode(new Uint8Array(buf, 2, nameLen));
+      const jpegBytes = new Uint8Array(buf, 2 + nameLen);
+      const blob = new Blob([jpegBytes], { type: "image/jpeg" });
+
+      let feed = cameraFeeds.get(name);
+      if (!feed) {
+        const box = document.createElement("div");
+        box.className = "cam-box";
+        box.innerHTML = `<div class="cam-title"><span>${name}</span><span>LIVE</span></div><img alt="${name}" />`;
+        camsGrid.appendChild(box);
+        feed = { bitmap: null, dirty: false, imgEl: box.querySelector("img"), objUrl: null, width: 320, height: 240 };
+        cameraFeeds.set(name, feed);
+        ensureCameraPanel(name);
+      }
+      if (!xrSession) {
+        if (feed.objUrl) URL.revokeObjectURL(feed.objUrl);
+        feed.objUrl = URL.createObjectURL(blob);
+        feed.imgEl.src = feed.objUrl;
+      }
+      createImageBitmap(blob).then((bmp) => {
+        if (feed.bitmap) feed.bitmap.close();
+        feed.bitmap = bmp;
+        feed.width = bmp.width;
+        feed.height = bmp.height;
+        feed.dirty = true;
+      }).catch(() => {});
+    }
+
+    // 2D buttons
+    btnTargetTwin.onclick = () => sendCommand("set_control_target", { target: "twin" });
+    btnTargetRobot.onclick = () => sendCommand("set_control_target", { target: "robot" });
+    btnHandLeft.onclick = () => { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "left" }); };
+    btnHandRight.onclick = () => { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "right" }); };
+    btnModeBi.onclick = () => sendCommand("set_mode", { mode: "bimanual" });
+    btnCalFront.onclick = () => sendCommand("calibrate_front", { head_yaw: latestHead.yaw });
+    btnHome.onclick = () => sendCommand("home");
+    btnTorque.onclick = () => sendCommand("toggle_torque");
+    btnZeroTwin.onclick = () => sendCommand("zero_to_twin");
+    btnSaveData.onclick = () => sendCommand("save_telemetry");
+    btnPause.onclick = () => sendCommand("set_params", { paused: !appState.paused });
+    btnShutdown.onclick = () => sendCommand("shutdown");
+
+    // -------------------------------------------------------------------------
+    // 3D Math Helpers (mat4 column-major for WebGL2 & Full URDF FK)
+    // -------------------------------------------------------------------------
+    function mat4Identity() {
+      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+    }
+    function mat4Multiply(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+        }
+      }
+      return out;
+    }
+    function mat4FromPosYawPitchScale(pos, yaw, pitch, sx, sy) {
+      const cy = Math.cos(yaw), syw = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      return new Float32Array([
+        cy * sx,          0,          -syw * sx,         0,
+        syw * sp * sy,    cp * sy,     cy * sp * sy,     0,
+        syw * cp,        -sp,          cy * cp,          0,
+        pos[0],           pos[1],      pos[2],           1,
+      ]);
+    }
+    function mat4FromOrigin(xyz, rpy) {
+      const [r, p, y] = rpy;
+      const cr = Math.cos(r), sr = Math.sin(r);
+      const cp = Math.cos(p), sp = Math.sin(p);
+      const cy = Math.cos(y), sy = Math.sin(y);
+      // Column-major R = Rz(y) * Ry(p) * Rx(r)
+      return new Float32Array([
+        cy*cp,                sy*cp,                -sp,     0,
+        cy*sp*sr - sy*cr,     sy*sp*sr + cy*cr,     cp*sr,   0,
+        cy*sp*cr + sy*sr,     sy*sp*cr - cy*sr,     cp*cr,   0,
+        xyz[0],               xyz[1],               xyz[2],  1,
+      ]);
+    }
+    function mat4FromAxisAngle(axis, angle) {
+      const l = Math.hypot(axis[0], axis[1], axis[2]) || 1;
+      const x = axis[0]/l, y = axis[1]/l, z = axis[2]/l;
+      const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
+      // Column-major Rodrigues rotation
+      return new Float32Array([
+        t*x*x + c,     t*x*y + s*z,   t*x*z - s*y,   0,
+        t*x*y - s*z,   t*y*y + c,     t*y*z + s*x,   0,
+        t*x*z + s*y,   t*y*z - s*x,   t*z*z + c,     0,
+        0,             0,             0,             1,
+      ]);
+    }
+    function mat4Scale(sx, sy, sz) {
+      return new Float32Array([sx,0,0,0, 0,sy,0,0, 0,0,sz,0, 0,0,0,1]);
+    }
+    function mat4RobotBaseInVR(pos, headYawRad) {
+      // Robot +X -> fwd = [-sin(yaw), 0, -cos(yaw)]
+      // Robot +Y -> left = [-cos(yaw), 0, sin(yaw)]
+      // Robot +Z -> up = [0, 1, 0]
+      const cy = Math.cos(headYawRad), sy = Math.sin(headYawRad);
+      return new Float32Array([
+        -sy,    0,    -cy,   0,
+        -cy,    0,     sy,   0,
+          0,    1,      0,   0,
+        pos[0], pos[1], pos[2], 1,
+      ]);
+    }
+    function quatToForward(q) {
+      const [x, y, z, w] = q;
+      return [-2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y))];
+    }
+    function headYawFromQuat(q) {
+      const f = quatToForward(q);
+      return Math.atan2(-f[0], -f[2]);
+    }
+    function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+    function v3Add(a, b) { return [a[0]+b[0], a[1]+b[1], a[2]+b[2]]; }
+    function v3Scale(a, s) { return [a[0]*s, a[1]*s, a[2]*s]; }
+    function v3Dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+
+    // Compute world transforms for every link in the holistic URDF model
+    function computeUrdfLinkTransforms(baseWorldMat, jointAngles) {
+      if (!holisticModel || !holisticModel.links) return new Map();
+      const childSet = new Set((holisticModel.joints || []).map(j => j.child));
+      const rootLink = holisticModel.links.find(l => !childSet.has(l.name)) || holisticModel.links[0];
+      if (!rootLink) return new Map();
+
+      const byParent = new Map();
+      for (const j of (holisticModel.joints || [])) {
+        if (!byParent.has(j.parent)) byParent.set(j.parent, []);
+        byParent.get(j.parent).push(j);
+      }
+
+      const transforms = new Map();
+      transforms.set(rootLink.name, baseWorldMat);
+      const queue = [rootLink.name];
+      while (queue.length > 0) {
+        const parentName = queue.shift();
+        const pMat = transforms.get(parentName);
+        for (const j of (byParent.get(parentName) || [])) {
+          let m = mat4Multiply(pMat, mat4FromOrigin(j.origin.xyz, j.origin.rpy));
+          if (j.type === "revolute" || j.type === "continuous") {
+            const q = Number(jointAngles[j.name] || 0.0);
+            m = mat4Multiply(m, mat4FromAxisAngle(j.axis, q));
+          }
+          transforms.set(j.child, m);
+          queue.push(j.child);
+        }
+      }
+      return transforms;
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Spatial AR Panels (Calibration Wizard / LeLab Dock + Movable Cameras)
+    // -------------------------------------------------------------------------
+    let arStep = "calibrate";
+    let dockVisible = true;
+    let dockDirty = true;
+    const panels = new Map();
+    let grabState = null;
+    const twinPose = { pos: [0.0, 0.95, -0.58], yaw: 0.0, scale: 1.0, locked: true, initialized: false };
+
+    function createDockPanel() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 768;
+      canvas.height = 540;
+      panels.set("dock", {
+        id: "dock", kind: "dock",
+        pos: [0.0, 1.25, -0.78], yaw: 0.0, pitch: -0.08,
+        width: 0.56, height: 0.39, scale: 1.0,
+        tex: null, canvas, ctx: canvas.getContext("2d"), buttons: [],
+      });
+
+      const tCanvas = document.createElement("canvas");
+      tCanvas.width = 640;
+      tCanvas.height = 520;
+      panels.set("telemetry", {
+        id: "telemetry", kind: "telemetry",
+        pos: [-0.52, 1.22, -0.78], yaw: 0.32, pitch: -0.04,
+        width: 0.44, height: 0.36, scale: 1.0,
+        tex: null, canvas: tCanvas, ctx: tCanvas.getContext("2d"), buttons: [],
+      });
+    }
+    createDockPanel();
+
+    function ensureCameraPanel(camName) {
+      const id = `cam:${camName}`;
+      if (panels.has(id)) return;
+      const existingCams = [...panels.values()].filter(p => p.kind === "camera").length;
+      const saved = appState.layout && appState.layout[id];
+      const yaw = latestHead.yaw || appState.head_yaw_rad || 0;
+      const fwd = [-Math.sin(yaw), 0, -Math.cos(yaw)];
+      const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+      const sideOffset = (existingCams % 2 === 0 ? 0.38 : -0.38) * (1 + Math.floor(existingCams / 2) * 0.6);
+      const defaultPos = [
+        latestHead.pos[0] + fwd[0] * 0.85 + right[0] * sideOffset,
+        latestHead.pos[1] + 0.08,
+        latestHead.pos[2] + fwd[2] * 0.85 + right[2] * sideOffset,
+      ];
+      panels.set(id, {
+        id, kind: "camera", camName,
+        pos: saved ? saved.pos : defaultPos,
+        yaw: saved ? saved.yaw : yaw,
+        pitch: saved ? saved.pitch : 0.0,
+        width: 0.42, height: 0.32, scale: saved ? saved.scale : 1.0,
+        tex: null, buttons: [],
+      });
+    }
+
+    function applySavedPanelLayout(layout) {
+      if (!layout) return;
+      for (const [id, tr] of Object.entries(layout)) {
+        if (id === "twin" && tr && Array.isArray(tr.pos)) {
+          twinPose.pos = tr.pos.slice(0, 3);
+          twinPose.yaw = Number(tr.yaw ?? twinPose.yaw);
+          twinPose.scale = Number(tr.scale || 1.0);
+          twinPose.locked = tr.locked !== undefined ? Boolean(tr.locked) : true;
+          twinPose.initialized = true;
+          continue;
+        }
+        const p = panels.get(id);
+        if (p && tr && Array.isArray(tr.pos)) {
+          p.pos = tr.pos.slice(0, 3);
+          p.yaw = Number(tr.yaw || 0);
+          p.pitch = Number(tr.pitch || 0);
+          p.scale = Number(tr.scale || 1.0);
+        }
+      }
+    }
+
+    function exportPanelLayout() {
+      const out = {};
+      for (const [id, p] of panels.entries()) {
+        out[id] = { pos: p.pos, yaw: p.yaw, pitch: p.pitch, scale: p.scale };
+      }
+      out.twin = { pos: twinPose.pos, yaw: twinPose.yaw, scale: twinPose.scale, locked: twinPose.locked };
+      return out;
+    }
+
+    function placeDockInFrontOfHead() {
+      const dock = panels.get("dock");
+      if (!dock) return;
+      const yaw = latestHead.yaw;
+      const fwd = [-Math.sin(yaw), 0, -Math.cos(yaw)];
+      const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+      dock.pos = [
+        latestHead.pos[0] + fwd[0] * 0.72,
+        Math.max(0.85, latestHead.pos[1] - 0.12),
+        latestHead.pos[2] + fwd[2] * 0.72,
+      ];
+      dock.yaw = yaw;
+      dock.pitch = -0.10;
+
+      const tel = panels.get("telemetry");
+      if (tel && !(appState.layout && appState.layout.telemetry)) {
+        tel.pos = [
+          latestHead.pos[0] + fwd[0] * 0.78 - right[0] * 0.48,
+          Math.max(0.85, latestHead.pos[1] - 0.06),
+          latestHead.pos[2] + fwd[2] * 0.78 - right[2] * 0.48,
+        ];
+        tel.yaw = yaw + 0.35;
+      }
+      if (!twinPose.initialized) {
+        twinPose.pos = [
+          latestHead.pos[0] + fwd[0] * 0.58,
+          Math.max(0.65, latestHead.pos[1] - 0.44),
+          latestHead.pos[2] + fwd[2] * 0.58,
+        ];
+        twinPose.yaw = appState.head_yaw_rad || yaw;
+        twinPose.initialized = true;
+      }
+    }
+
+    function update2DTelemetry() {
+      const obsMap = (liveRobotData.robot_obs && liveRobotData.robot_obs.joints) || {};
+      const firstRobotKey = Object.keys(obsMap)[0];
+      const actual = firstRobotKey ? obsMap[firstRobotKey] : {};
+      const hzMap = (liveRobotData.robot_obs && liveRobotData.robot_obs.hz) || {};
+      const hzVal = firstRobotKey && hzMap[firstRobotKey] ? hzMap[firstRobotKey].toFixed(1) : "0.0";
+      const cmd = liveRobotData.cmd_action || {};
+      const keys = [...new Set([...Object.keys(cmd), ...Object.keys(actual)])];
+      if (!keys.length) return;
+      const lines = [`Target: ${appState.control_target.toUpperCase()}  |  Robot Loop: ${hzVal} Hz`];
+      for (const k of keys.slice(0, 12)) {
+        const c = k in cmd ? cmd[k].toFixed(1) : "  -  ";
+        const a = k in actual ? actual[k].toFixed(1) : "  -  ";
+        lines.push(`${k.padEnd(22)} cmd=${String(c).padStart(7)}   actual=${String(a).padStart(7)}`);
+      }
+      telemetryEl.textContent = lines.join("\n");
+    }
+
+    function renderTelemetryCanvas() {
+      const panel = panels.get("telemetry");
+      if (!panel) return;
+      const ctx = panel.ctx;
+      const W = panel.canvas.width, H = panel.canvas.height;
+      const isTwin = appState.control_target === "twin";
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(13, 17, 26, 0.92)";
+      roundRect(ctx, 4, 4, W - 8, H - 8, 20);
+      ctx.fill();
+      ctx.strokeStyle = isTwin ? "#8b5cf6" : "#2ecc71";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Header bar (drag anywhere on panel to move)
+      ctx.fillStyle = "rgba(32, 42, 62, 0.95)";
+      roundRect(ctx, 8, 8, W - 16, 48, 14);
+      ctx.fill();
+      ctx.fillStyle = "#eef2fb";
+      ctx.font = "bold 21px system-ui, sans-serif";
+      ctx.fillText("Live Robot Data", 22, 39);
+
+      const obsMap = (liveRobotData.robot_obs && liveRobotData.robot_obs.joints) || {};
+      const hzMap = (liveRobotData.robot_obs && liveRobotData.robot_obs.hz) || {};
+      const firstKey = Object.keys(obsMap)[0];
+      const actual = firstKey ? obsMap[firstKey] : {};
+      const hzTxt = firstKey && hzMap[firstKey] ? `${hzMap[firstKey].toFixed(0)} Hz` : "No Bus";
+
+      ctx.fillStyle = isTwin ? "#c4b5fd" : "#2ecc71";
+      ctx.font = "bold 17px system-ui, sans-serif";
+      ctx.fillText(`${isTwin ? "TWIN" : "LIVE"}  |  ${hzTxt}  |  Drag to move`, W - 295, 38);
+
+      const robots = liveRobotData.robots || [];
+      const rInfo = robots.length
+        ? robots.map(r => `${r.name}${r.port ? " (" + r.port + ")" : ""}`).join(", ")
+        : "Virtual Twin (no physical robot connected)";
+      ctx.fillStyle = "#8da2c7";
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(rInfo, 22, 78);
+
+      // Column headers
+      ctx.fillStyle = "#6e82a3";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.fillText("JOINT", 22, 108);
+      ctx.fillText("CMD", 255, 108);
+      ctx.fillText("ACTUAL", 365, 108);
+      ctx.fillText("DIFF", 495, 108);
+
+      const cmd = liveRobotData.cmd_action || {};
+      const keys = [...new Set([...Object.keys(cmd), ...Object.keys(actual)])].slice(0, 12);
+      let y = 136;
+      for (const k of keys) {
+        const cVal = k in cmd ? cmd[k] : null;
+        const aVal = k in actual ? actual[k] : null;
+        const diff = (cVal !== null && aVal !== null) ? (cVal - aVal) : null;
+
+        ctx.fillStyle = "#dce4f4";
+        ctx.font = "17px monospace";
+        ctx.fillText(k.replace(".pos", "").slice(0, 20), 22, y);
+
+        ctx.fillStyle = "#9ec5ff";
+        ctx.fillText(cVal !== null ? cVal.toFixed(1).padStart(7) : "   --  ", 232, y);
+
+        ctx.fillStyle = "#7ef2b1";
+        ctx.fillText(aVal !== null ? aVal.toFixed(1).padStart(7) : "   --  ", 345, y);
+
+        ctx.fillStyle = (diff !== null && Math.abs(diff) > 10) ? "#f39c12" : "#8da2c7";
+        ctx.fillText(diff !== null ? diff.toFixed(1).padStart(6) : "  --  ", 475, y);
+
+        // Mini position bar
+        const barVal = aVal !== null ? aVal : (cVal !== null ? cVal : 0);
+        const norm = Math.min(1, Math.max(0, (barVal + 100) / 200));
+        ctx.fillStyle = "#1f2738";
+        ctx.fillRect(555, y - 12, 65, 10);
+        ctx.fillStyle = aVal !== null ? "#2ecc71" : "#8b5cf6";
+        ctx.fillRect(555, y - 12, 65 * norm, 10);
+
+        y += 30;
+      }
+
+      if (!keys.length) {
+        ctx.fillStyle = "#6e7b94";
+        ctx.font = "18px system-ui, sans-serif";
+        ctx.fillText("Waiting for teleop loop data...", 22, 160);
+      }
+
+      telemetryDirty = false;
+    }
+
+    function renderDockCanvas(hoveredBtnId = null) {
+      const dock = panels.get("dock");
+      if (!dock) return;
+      const ctx = dock.ctx;
+      const W = dock.canvas.width, H = dock.canvas.height;
+      dock.buttons = [];
+      const isTwin = appState.control_target === "twin";
+
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(15, 20, 30, 0.92)";
+      roundRect(ctx, 4, 4, W - 8, H - 8, 22);
+      ctx.fill();
+      ctx.strokeStyle = appState.paused ? "#e74c3c" : (isTwin ? "#8b5cf6" : "#2ecc71");
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Header drag bar
+      ctx.fillStyle = "rgba(38, 49, 72, 0.95)";
+      roundRect(ctx, 8, 8, W - 16, 54, 16);
+      ctx.fill();
+      ctx.fillStyle = "#eef2fb";
+      ctx.font = "bold 23px system-ui, sans-serif";
+      ctx.fillText(arStep === "calibrate" ? "AR Calibration Wizard" : "LeLab AR Control Dock", 24, 43);
+      ctx.fillStyle = isTwin ? "#c4b5fd" : "#2ecc71";
+      ctx.font = "bold 19px system-ui, sans-serif";
+      ctx.fillText(isTwin ? "[TWIN ONLY]" : "[LIVE ROBOT]", W - 168, 42);
+
+      function addBtn(id, x, y, w, h, label, bg = "#253048", fg = "#eef2fb") {
+        dock.buttons.push({ id, u0: x / W, v0: y / H, u1: (x + w) / W, v1: (y + h) / H });
+        ctx.fillStyle = hoveredBtnId === id ? "#5c9aff" : bg;
+        roundRect(ctx, x, y, w, h, 14);
+        ctx.fill();
+        ctx.fillStyle = fg;
+        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, x + w / 2, y + h / 2);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      }
+
+      if (arStep === "calibrate") {
+        ctx.fillStyle = "#c9d6ef";
+        ctx.font = "19px system-ui, sans-serif";
+        ctx.fillText("1. Control Target:", 26, 92);
+        addBtn("target_twin", 26, 102, 346, 52, "Digital Twin Only (Safe)", isTwin ? "#8b5cf6" : "#253048");
+        addBtn("target_robot", 394, 102, 348, 52, "Live Follower Robot + Twin", !isTwin ? "#2ecc71" : "#253048", !isTwin ? "#09180f" : "#eef2fb");
+
+        ctx.fillStyle = "#c9d6ef";
+        ctx.font = "19px system-ui, sans-serif";
+        ctx.fillText("2. Master Hand (or pull Trigger on desired controller):", 26, 180);
+        addBtn("mode_left", 26, 190, 224, 52, "Single: Left",
+          (appState.mode === "single" && appState.hand === "left") ? "#2ecc71" : "#253048",
+          (appState.mode === "single" && appState.hand === "left") ? "#09180f" : "#eef2fb");
+        addBtn("mode_right", 272, 190, 224, 52, "Single: Right",
+          (appState.mode === "single" && appState.hand === "right") ? "#2ecc71" : "#253048",
+          (appState.mode === "single" && appState.hand === "right") ? "#09180f" : "#eef2fb");
+        addBtn("mode_bi", 518, 190, 224, 52, "Bimanual (Both)",
+          appState.mode === "bimanual" ? "#2ecc71" : "#253048",
+          appState.mode === "bimanual" ? "#09180f" : "#eef2fb");
+
+        ctx.fillStyle = "#c9d6ef";
+        ctx.font = "19px system-ui, sans-serif";
+        ctx.fillText("3. Face robot FRONT (+X), tap Set Front. 4. Optional: align real arm to yellow twin:", 26, 268);
+        addBtn("cal_front", 26, 280, 270, 56, `Set Front [${(appState.head_yaw_rad * 180 / Math.PI).toFixed(0)}°]`, "#4f8cff");
+        addBtn("toggle_torque", 308, 280, 198, 56, appState.torque_relaxed ? "Torque: OFF" : "Relax Arm",
+          appState.torque_relaxed ? "#f39c12" : "#253048", appState.torque_relaxed ? "#12100a" : "#eef2fb");
+        addBtn("zero_twin", 518, 280, 224, 56, "Zero Arm -> Twin", "#00897b");
+
+        addBtn("go_dock", 26, 352, 716, 56, "Finish Calibration & Open Control Dock ->", "#2ecc71", "#09180f");
+
+        // Live contextual instruction banner
+        const hintBg = appState.torque_relaxed ? "rgba(243, 156, 18, 0.2)" : "rgba(38, 49, 72, 0.65)";
+        ctx.fillStyle = hintBg;
+        roundRect(ctx, 26, 424, W - 52, 92, 12);
+        ctx.fill();
+        ctx.fillStyle = appState.torque_relaxed ? "#ffd166" : "#b9c8e3";
+        ctx.font = "17px system-ui, sans-serif";
+        if (appState.torque_relaxed) {
+          ctx.fillText("MOTORS RELAXED: Hold your real arm in the exact ┌ L-pose matching the", 40, 456);
+          ctx.fillText("yellow digital twin, then tap 'Zero Arm -> Twin' to save & re-enable torque.", 40, 484);
+        } else {
+          ctx.fillText("Controls: Hold Grip = move arm | Trigger = gripper | A/X = Home | B/Y = 6-DoF", 40, 454);
+          ctx.fillText("UI: Point + Trigger to drag panels | Stick Y = resize | Stick Click = hide dock", 40, 482);
+          ctx.fillText("To fix arm offset: tap 'Relax Arm', align real arm to yellow twin, tap 'Zero Arm -> Twin'.", 40, 506);
+        }
+      } else {
+        addBtn("target_toggle", 26, 80, 210, 62,
+          isTwin ? "-> LIVE ROBOT" : "-> TWIN ONLY",
+          isTwin ? "#8b5cf6" : "#2ecc71", isTwin ? "#ffffff" : "#09180f");
+        addBtn("pause", 248, 80, 152, 62, appState.paused ? "RESUME" : "PAUSE",
+          appState.paused ? "#2ecc71" : "#e67e22");
+        addBtn("home", 412, 80, 146, 62, "Home (0°)", "#253048");
+        addBtn("shutdown", 570, 80, 172, 62, "POWER OFF", "#c0392b");
+
+        addBtn("scale_dn", 26, 162, 120, 56, "Scale -", "#253048");
+        ctx.fillStyle = "#eef2fb";
+        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${appState.position_scale.toFixed(2)}x`, 206, 196);
+        ctx.textAlign = "left";
+        addBtn("scale_up", 266, 162, 120, 56, "Scale +", "#253048");
+        addBtn("toggle_twin", 400, 162, 152, 56, appState.show_twin ? "Twin: ON" : "Twin: OFF",
+          appState.show_twin ? "#2a4365" : "#1d222e");
+        addBtn("lock_twin", 564, 162, 178, 56, twinPose.locked ? "Twin: LOCKED" : "Twin: UNLOCKED",
+          twinPose.locked ? "#253048" : "#f39c12", twinPose.locked ? "#eef2fb" : "#12100a");
+
+        addBtn("open_cal", 26, 238, 108, 56, "Recal", "#4f8cff");
+        addBtn("toggle_torque", 142, 238, 126, 56, appState.torque_relaxed ? "Torque ON" : "Relax Arm",
+          appState.torque_relaxed ? "#f39c12" : "#253048", appState.torque_relaxed ? "#12100a" : "#eef2fb");
+        addBtn("zero_twin", 276, 238, 134, 56, "Zero->Twin", "#00897b");
+        addBtn("toggle_tel", 418, 238, 114, 56, appState.show_telemetry ? "Data:ON" : "Data:OFF",
+          appState.show_telemetry ? "#2a4365" : "#1d222e");
+        addBtn("save_data", 540, 238, 102, 56, "Save", "#2e7d32");
+        addBtn("save_layout", 650, 238, 92, 56, "UI", "#253048");
+
+        const ms = appState.robot_model_summary || {};
+        ctx.fillStyle = "#9fb3d4";
+        ctx.font = "18px system-ui, sans-serif";
+        ctx.fillText(`Twin: ${ms.name || "-"} | ${ms.links || 0} links, ${ms.joints || 0} joints, ${ms.total_mass_kg || 0} kg | STLs ${meshesLoadedCount}/${meshesTotalCount}`, 26, 332);
+
+        const cams = (appState.devices && appState.devices.cameras) || [];
+        ctx.fillStyle = "#8da2c7";
+        ctx.fillText("LeRobot Cameras (point + Trigger to drag in AR):", 26, 368);
+        cams.slice(0, 4).forEach((c, idx) => {
+          addBtn(`cam_toggle:${c.name}`, 26 + idx * 182, 384, 170, 54,
+            `${c.name}: ${c.enabled ? "ON" : "OFF"}`, c.enabled ? "#2a4365" : "#1d222e");
+        });
+        if (!cams.length) {
+          ctx.fillStyle = "#6e7b94";
+          ctx.fillText("No cameras streaming — attach via --robot.cameras or LeLab", 26, 418);
+        }
+        // Dynamic live instruction banner at bottom of Control Dock
+        let bannerBg = "rgba(38, 49, 72, 0.65)";
+        let bannerFg = "#b9c8e3";
+        let line1 = isTwin
+          ? "TWIN ONLY: Hold Grip to move twin | Trigger = gripper | A/X = Home | Stick click = hide"
+          : "LIVE ROBOT: Hold Grip to move arm | Trigger = gripper | A/X = Home | B/Y = 6-DoF";
+        let line2 = "Align real arm: Home (0°) -> Relax Arm -> match yellow twin -> Zero->Twin | POWER OFF exits cleanly";
+        if (appState.torque_relaxed) {
+          bannerBg = "rgba(243, 156, 18, 0.22)";
+          bannerFg = "#ffd166";
+          line1 = "MOTORS RELAXED: Hold real arm in exact ┌ L-pose matching yellow twin, then tap Zero->Twin";
+          line2 = "Tap 'Torque ON' to re-enable motors without changing offsets.";
+        } else if (!twinPose.locked) {
+          bannerBg = "rgba(243, 156, 18, 0.22)";
+          bannerFg = "#ffd166";
+          line1 = "TWIN UNLOCKED: Point at yellow twin + hold Trigger to move it in 3D space";
+          line2 = "While holding: Stick Y = scale | Stick X = rotate | Tap 'Twin: UNLOCKED' to relock.";
+        } else if (appState.paused) {
+          bannerBg = "rgba(231, 76, 60, 0.22)";
+          bannerFg = "#ff9e96";
+          line1 = "TELEOP PAUSED: Arm is holding safely. Tap RESUME to continue or POWER OFF to exit.";
+          line2 = "Point + Trigger on cameras/Live Data/bar to move | Stick Y = resize | UI = save layout.";
+        }
+        ctx.fillStyle = bannerBg;
+        roundRect(ctx, 26, 452, W - 52, 68, 12);
+        ctx.fill();
+        ctx.fillStyle = bannerFg;
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText(line1, 38, 480);
+        ctx.fillText(line2, 38, 506);
+      }
+
+      dockDirty = false;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function handleDockButton(btnId) {
+      if (btnId === "target_twin") sendCommand("set_control_target", { target: "twin" });
+      else if (btnId === "target_robot") sendCommand("set_control_target", { target: "robot" });
+      else if (btnId === "target_toggle") sendCommand("set_control_target", { target: appState.control_target === "twin" ? "robot" : "twin" });
+      else if (btnId === "toggle_twin") sendCommand("set_params", { show_twin: !appState.show_twin });
+      else if (btnId === "lock_twin") { twinPose.locked = !twinPose.locked; dockDirty = true; }
+      else if (btnId === "mode_left") { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "left" }); }
+      else if (btnId === "mode_right") { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "right" }); }
+      else if (btnId === "mode_bi") sendCommand("set_mode", { mode: "bimanual" });
+      else if (btnId === "cal_front") {
+        twinPose.yaw = latestHead.yaw;
+        sendCommand("calibrate_front", { head_yaw: latestHead.yaw });
+      }
+      else if (btnId === "go_dock") { arStep = "dock"; dockDirty = true; }
+      else if (btnId === "open_cal") { arStep = "calibrate"; placeDockInFrontOfHead(); dockDirty = true; }
+      else if (btnId === "pause") sendCommand("set_params", { paused: !appState.paused });
+      else if (btnId === "home") sendCommand("home");
+      else if (btnId === "shutdown") sendCommand("shutdown");
+      else if (btnId === "scale_dn") sendCommand("set_params", { position_scale: Math.max(0.25, appState.position_scale - 0.1) });
+      else if (btnId === "scale_up") sendCommand("set_params", { position_scale: Math.min(1.3, appState.position_scale + 0.1) });
+      else if (btnId === "toggle_ori") sendCommand("set_params", { orientation_enabled: !appState.orientation_enabled });
+      else if (btnId === "toggle_torque") sendCommand("toggle_torque");
+      else if (btnId === "zero_twin") sendCommand("zero_to_twin");
+      else if (btnId === "toggle_tel") sendCommand("set_params", { show_telemetry: !appState.show_telemetry });
+      else if (btnId === "save_data") sendCommand("save_telemetry");
+      else if (btnId === "save_layout") sendCommand("save_layout", { panels: exportPanelLayout() });
+      else if (btnId.startsWith("cam_toggle:")) {
+        const name = btnId.slice("cam_toggle:".length);
+        const cam = (appState.devices.cameras || []).find(c => c.name === name);
+        sendCommand("toggle_camera", { name, enabled: cam ? !cam.enabled : true });
+      }
+    }
+
+    function intersectPanel(rayOrigin, rayDir, panel) {
+      const cy = Math.cos(panel.yaw), sy = Math.sin(panel.yaw);
+      const cp = Math.cos(panel.pitch), sp = Math.sin(panel.pitch);
+      const right = [cy, 0, -sy];
+      const up = [sy * sp, cp, cy * sp];
+      const normal = [sy * cp, -sp, cy * cp];
+      const denom = v3Dot(rayDir, normal);
+      if (Math.abs(denom) < 1e-5) return null;
+      const t = v3Dot(v3Sub(panel.pos, rayOrigin), normal) / denom;
+      if (t <= 0.05 || t > 6.0) return null;
+      const hit = v3Add(rayOrigin, v3Scale(rayDir, t));
+      const rel = v3Sub(hit, panel.pos);
+      const hw = (panel.width * panel.scale) * 0.5;
+      const hh = (panel.height * panel.scale) * 0.5;
+      const lx = v3Dot(rel, right);
+      const ly = v3Dot(rel, up);
+      if (Math.abs(lx) > hw || Math.abs(ly) > hh) return null;
+      return { panel, t, hit, u: (lx + hw) / (2 * hw), v: 1.0 - (ly + hh) / (2 * hh) };
+    }
+
+    // -------------------------------------------------------------------------
+    // WebGL2 Renderer (Textured Panels + Lines + Phong-Lit STL Digital Twin)
+    // -------------------------------------------------------------------------
+    let quadProg = null, lineProg = null, meshProg = null, quadVao = null, lineVbo = null;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    }
+
+    function initGL() {
+      const qVS = `#version 300 es
+        layout(location=0) in vec2 aPos;
+        layout(location=1) in vec2 aUv;
+        uniform mat4 uMvp;
+        out vec2 vUv;
+        void main() { vUv = aUv; gl_Position = uMvp * vec4(aPos, 0.0, 1.0); }`;
+      const qFS = `#version 300 es
+        precision mediump float;
+        in vec2 vUv;
+        uniform sampler2D uTex;
+        out vec4 fragColor;
+        void main() { fragColor = texture(uTex, vUv); }`;
+      quadProg = gl.createProgram();
+      gl.attachShader(quadProg, compileShader(gl.VERTEX_SHADER, qVS));
+      gl.attachShader(quadProg, compileShader(gl.FRAGMENT_SHADER, qFS));
+      gl.linkProgram(quadProg);
+
+      const lVS = `#version 300 es
+        layout(location=0) in vec3 aPos;
+        uniform mat4 uVp;
+        void main() { gl_Position = uVp * vec4(aPos, 1.0); }`;
+      const lFS = `#version 300 es
+        precision mediump float;
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main() { fragColor = uColor; }`;
+      lineProg = gl.createProgram();
+      gl.attachShader(lineProg, compileShader(gl.VERTEX_SHADER, lVS));
+      gl.attachShader(lineProg, compileShader(gl.FRAGMENT_SHADER, lFS));
+      gl.linkProgram(lineProg);
+
+      const mVS = `#version 300 es
+        layout(location=0) in vec3 aPos;
+        layout(location=1) in vec3 aNorm;
+        uniform mat4 uVp;
+        uniform mat4 uModel;
+        out vec3 vNorm;
+        void main() {
+          vNorm = normalize(mat3(uModel) * aNorm);
+          gl_Position = uVp * uModel * vec4(aPos, 1.0);
+        }`;
+      const mFS = `#version 300 es
+        precision mediump float;
+        in vec3 vNorm;
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main() {
+          vec3 n = normalize(vNorm);
+          float k1 = max(dot(n, normalize(vec3(0.4, 0.9, 0.5))), 0.0);
+          float k2 = max(dot(n, normalize(vec3(-0.6, 0.3, -0.5))), 0.0);
+          float shade = 0.32 + 0.55 * k1 + 0.20 * k2;
+          fragColor = vec4(uColor.rgb * shade, uColor.a);
+        }`;
+      meshProg = gl.createProgram();
+      gl.attachShader(meshProg, compileShader(gl.VERTEX_SHADER, mVS));
+      gl.attachShader(meshProg, compileShader(gl.FRAGMENT_SHADER, mFS));
+      gl.linkProgram(meshProg);
+
+      quadVao = gl.createVertexArray();
+      gl.bindVertexArray(quadVao);
+      const vb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -0.5, -0.5, 0, 1,  0.5, -0.5, 1, 1,  -0.5,  0.5, 0, 0,  0.5,  0.5, 1, 0,
+      ]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+      gl.bindVertexArray(null);
+
+      lineVbo = gl.createBuffer();
+    }
+
+    function ensureGpuMesh(url) {
+      if (meshGpuCache.has(url)) return meshGpuCache.get(url);
+      const data = meshDataCache.get(url);
+      if (!data || data.length === 0) return null;
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.bindVertexArray(null);
+      const entry = { vao, count: data.length / 6 };
+      meshGpuCache.set(url, entry);
+      return entry;
+    }
+
+    function intersectSphere(rayOrigin, rayDir, center, radius) {
+      const oc = v3Sub(rayOrigin, center);
+      const b = v3Dot(oc, rayDir);
+      const c = v3Dot(oc, oc) - radius * radius;
+      const disc = b * b - c;
+      if (disc < 0) return null;
+      const t = -b - Math.sqrt(disc);
+      if (t <= 0.05 || t > 6.0) return null;
+      return { t, hit: v3Add(rayOrigin, v3Scale(rayDir, t)) };
+    }
+
+    function drawDigitalTwin(vp, basePos, headYawRad, jointAngles, twinScale = 1.0) {
+      if (!holisticModel || !holisticModel.links) return;
+      let baseMat = mat4RobotBaseInVR(basePos, headYawRad);
+      if (twinScale !== 1.0) baseMat = mat4Multiply(baseMat, mat4Scale(twinScale, twinScale, twinScale));
+      const linkMats = computeUrdfLinkTransforms(baseMat, jointAngles);
+      const alpha = appState.control_target === "twin" ? 0.88 : 1.0;
+
+      gl.useProgram(meshProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(meshProg, "uVp"), false, vp);
+      const uModelLoc = gl.getUniformLocation(meshProg, "uModel");
+      const uColorLoc = gl.getUniformLocation(meshProg, "uColor");
+
+      for (const link of holisticModel.links) {
+        const lMat = linkMats.get(link.name);
+        if (!lMat) continue;
+        for (const vis of (link.visuals || [])) {
+          if (!vis.geometry || vis.geometry.type !== "mesh") continue;
+          const gpu = ensureGpuMesh(vis.geometry.url);
+          if (!gpu) continue;
+          let m = mat4Multiply(lMat, mat4FromOrigin(vis.origin.xyz, vis.origin.rpy));
+          const sc = vis.geometry.scale || [1, 1, 1];
+          if (sc[0] !== 1 || sc[1] !== 1 || sc[2] !== 1) m = mat4Multiply(m, mat4Scale(sc[0], sc[1], sc[2]));
+          const rgba = vis.rgba || [0.8, 0.8, 0.85, 1.0];
+          gl.uniformMatrix4fv(uModelLoc, false, m);
+          gl.uniform4f(uColorLoc, rgba[0], rgba[1], rgba[2], rgba[3] * alpha);
+          gl.bindVertexArray(gpu.vao);
+          gl.drawArrays(gl.TRIANGLES, 0, gpu.count);
+        }
+      }
+      gl.bindVertexArray(null);
+    }
+
+    function ensureTexture(panel) {
+      if (panel.tex) return panel.tex;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      panel.tex = tex;
+      return tex;
+    }
+
+    function drawLines(vp, verts, color) {
+      gl.useProgram(lineProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, "uVp"), false, vp);
+      gl.uniform4fv(gl.getUniformLocation(lineProg, "uColor"), color);
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, verts.length / 3);
+    }
+
+    function drawPanel(vp, panel) {
+      if (!panel.tex) return;
+      const model = mat4FromPosYawPitchScale(
+        panel.pos, panel.yaw, panel.pitch, panel.width * panel.scale, panel.height * panel.scale
+      );
+      const mvp = mat4Multiply(vp, model);
+      gl.useProgram(quadProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(quadProg, "uMvp"), false, mvp);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, panel.tex);
+      gl.uniform1i(gl.getUniformLocation(quadProg, "uTex"), 0);
+      gl.bindVertexArray(quadVao);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindVertexArray(null);
+    }
+
+    // -------------------------------------------------------------------------
+    // WebXR AR Session Loop
+    // -------------------------------------------------------------------------
+    const prevTrigger = { left: false, right: false };
+    const prevThumbClick = { left: false, right: false };
+
+    async function startXR() {
+      if (!navigator.xr) {
+        xrStatus.textContent = "XR: Not supported";
+        xrStatus.className = "pill err";
+        return;
+      }
+      if (xrSession) {
+        await xrSession.end();
+        return;
+      }
+      let mode = "immersive-ar";
+      if (!(await navigator.xr.isSessionSupported(mode))) {
+        mode = "immersive-vr";
+        if (!(await navigator.xr.isSessionSupported(mode))) {
+          xrStatus.textContent = "XR: No AR/VR session";
+          xrStatus.className = "pill err";
+          return;
+        }
+      }
+
+      const canvas = document.getElementById("xrCanvas");
+      gl = canvas.getContext("webgl2", { xrCompatible: true, alpha: true, antialias: true });
+      meshGpuCache.clear();
+      initGL();
+
+      xrSession = await navigator.xr.requestSession(mode, { optionalFeatures: ["local-floor"] });
+      xrSession.updateRenderState({ baseLayer: new XRWebGLLayer(xrSession, gl) });
+      xrRefSpace = await xrSession.requestReferenceSpace("local-floor").catch(() => xrSession.requestReferenceSpace("local"));
+
+      xrStatus.textContent = `XR: Active (${mode})`;
+      xrStatus.className = "pill ok";
+      enterXrBtn.textContent = "Exit AR";
+      arStep = appState.calibrated ? "dock" : "calibrate";
+      dockVisible = true;
+      dockDirty = true;
+      let placedInitialDock = false;
+
+      xrSession.addEventListener("end", () => {
+        xrSession = null;
+        xrRefSpace = null;
+        grabState = null;
+        activeGamepads.left = null;
+        activeGamepads.right = null;
+        xrStatus.textContent = "XR: Idle";
+        xrStatus.className = "pill";
+        enterXrBtn.textContent = "Enter AR Workspace";
+      });
+
+      const onFrame = (time, frame) => {
+        if (!xrSession) return;
+        xrSession.requestAnimationFrame(onFrame);
+
+        const viewerPose = frame.getViewerPose(xrRefSpace);
+        if (!viewerPose) return;
+
+        const hp = viewerPose.transform.position;
+        const hq = viewerPose.transform.orientation;
+        latestHead = {
+          pos: [hp.x, hp.y, hp.z],
+          quat: [hq.x, hq.y, hq.z, hq.w],
+          yaw: headYawFromQuat([hq.x, hq.y, hq.z, hq.w]),
+        };
+        if (!placedInitialDock) {
+          placedInitialDock = true;
+          placeDockInFrontOfHead();
+        }
+
+        const controllersPayload = {};
+        const raysToDraw = [];
+        let hoveredBtn = null;
+
+        for (const source of xrSession.inputSources) {
+          const hand = source.handedness;
+          if ((hand !== "left" && hand !== "right") || !source.gripSpace) continue;
+
+          const gripPose = frame.getPose(source.gripSpace, xrRefSpace);
+          if (!gripPose) continue;
+          const p = gripPose.transform.position;
+          const q = gripPose.transform.orientation;
+          const gp = source.gamepad;
+          activeGamepads[hand] = gp || null;
+          const btns = gp ? gp.buttons : [];
+          const axes = gp ? gp.axes : [];
+
+          const triggerVal = btns[0] ? btns[0].value : 0.0;
+          const gripVal = btns[1] ? btns[1].value : 0.0;
+          const thumbPressed = btns[3] ? Boolean(btns[3].pressed) : false;
+          const btnA = btns[4] ? Boolean(btns[4].pressed) : false;
+          const btnB = btns[5] ? Boolean(btns[5].pressed) : false;
+          const thumbX = axes[2] || 0.0;
+          const thumbY = axes[3] || 0.0;
+
+          if (thumbPressed && !prevThumbClick[hand]) {
+            dockVisible = !dockVisible;
+            if (dockVisible) placeDockInFrontOfHead();
+          }
+          prevThumbClick[hand] = thumbPressed;
+
+          const rayPose = frame.getPose(source.targetRaySpace || source.gripSpace, xrRefSpace) || gripPose;
+          const rp = rayPose.transform.position;
+          const rq = rayPose.transform.orientation;
+          const rayOrigin = [rp.x, rp.y, rp.z];
+          const rayDir = quatToForward([rq.x, rq.y, rq.z, rq.w]);
+
+          let bestHit = null;
+          for (const panel of panels.values()) {
+            if (panel.id === "dock" && !dockVisible) continue;
+            if (panel.id === "telemetry" && !appState.show_telemetry) continue;
+            const hit = intersectPanel(rayOrigin, rayDir, panel);
+            if (hit && (!bestHit || hit.t < bestHit.t)) bestHit = hit;
+          }
+          // When Digital Twin is UNLOCKED, allow pointing at its 3D volume to grab & move it
+          let twinHit = null;
+          if (!bestHit && appState.show_twin && !twinPose.locked) {
+            const center = [twinPose.pos[0], twinPose.pos[1] + 0.14 * twinPose.scale, twinPose.pos[2]];
+            twinHit = intersectSphere(rayOrigin, rayDir, center, 0.28 * twinPose.scale);
+          }
+
+          const trigDown = triggerVal > 0.7;
+          const trigPressedEdge = trigDown && !prevTrigger[hand];
+          prevTrigger[hand] = trigDown;
+
+          if (grabState && grabState.hand === hand) {
+            if (!trigDown) {
+              grabState = null;
+            } else if (grabState.panelId === "__twin__") {
+              if (Math.abs(thumbY) > 0.15) {
+                twinPose.scale = Math.min(2.2, Math.max(0.4, twinPose.scale - thumbY * 0.015));
+              }
+              if (Math.abs(thumbX) > 0.15) {
+                twinPose.yaw -= thumbX * 0.035;
+              }
+              const targetPt = v3Add(rayOrigin, v3Scale(rayDir, grabState.dist));
+              twinPose.pos = v3Add(targetPt, grabState.offset);
+            } else {
+              const pDrag = panels.get(grabState.panelId);
+              if (!pDrag) {
+                grabState = null;
+              } else {
+                if (Math.abs(thumbY) > 0.15) {
+                  pDrag.scale = Math.min(2.2, Math.max(0.5, pDrag.scale - thumbY * 0.015));
+                }
+                const targetPt = v3Add(rayOrigin, v3Scale(rayDir, grabState.dist));
+                pDrag.pos = v3Add(targetPt, grabState.offset);
+                pDrag.yaw = Math.atan2(latestHead.pos[0] - pDrag.pos[0], latestHead.pos[2] - pDrag.pos[2]);
+              }
+            }
+          } else if (bestHit) {
+            if (bestHit.panel.id === "dock") {
+              for (const b of bestHit.panel.buttons) {
+                if (bestHit.u >= b.u0 && bestHit.u <= b.u1 && bestHit.v >= b.v0 && bestHit.v <= b.v1) {
+                  hoveredBtn = b.id;
+                  if (trigPressedEdge) handleDockButton(b.id);
+                  break;
+                }
+              }
+              if (!hoveredBtn && bestHit.v < 0.12 && trigPressedEdge) {
+                grabState = { hand, panelId: "dock", dist: bestHit.t, offset: v3Sub(bestHit.panel.pos, bestHit.hit) };
+              }
+            } else if ((bestHit.panel.kind === "camera" || bestHit.panel.kind === "telemetry") && trigPressedEdge) {
+              grabState = { hand, panelId: bestHit.panel.id, dist: bestHit.t, offset: v3Sub(bestHit.panel.pos, bestHit.hit) };
+            }
+          } else if (twinHit && trigPressedEdge) {
+            grabState = { hand, panelId: "__twin__", dist: twinHit.t, offset: v3Sub(twinPose.pos, twinHit.hit) };
+          } else if (arStep === "calibrate" && trigPressedEdge && appState.mode === "single") {
+            sendCommand("set_hand", { hand });
+          }
+
+          let rayCol = [0.3, 0.6, 1.0, 0.85];
+          if (appState.paused) rayCol = [0.95, 0.25, 0.25, 0.9];
+          else if (grabState && grabState.hand === hand) rayCol = [1.0, 0.85, 0.2, 0.95];
+          else if (bestHit || twinHit) rayCol = [0.2, 0.95, 0.95, 0.95];
+          else if (gripVal >= 0.5) rayCol = appState.control_target === "twin" ? [0.68, 0.45, 1.0, 0.95] : [0.2, 0.95, 0.45, 0.95];
+
+          const rayLen = bestHit ? bestHit.t : (twinHit ? twinHit.t : 0.45);
+          raysToDraw.push({ verts: [...rayOrigin, ...v3Add(rayOrigin, v3Scale(rayDir, rayLen))], color: rayCol });
+
+          controllersPayload[hand] = {
+            pos: [p.x, p.y, p.z],
+            quat: [q.x, q.y, q.z, q.w],
+            trigger: (bestHit || twinHit || (grabState && grabState.hand === hand)) ? 0.0 : triggerVal,
+            grip: (grabState && grabState.hand === hand) ? 0.0 : gripVal,
+            button_a: btnA,
+            button_b: btnB,
+            thumbstick: [thumbX, thumbY],
+            thumbstick_pressed: thumbPressed,
+          };
+        }
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "xr_frame", head: latestHead, controllers: controllersPayload }));
+        }
+        tickFps();
+
+        if (dockDirty || hoveredBtn !== null) {
+          renderDockCanvas(hoveredBtn);
+          const dock = panels.get("dock");
+          const tex = ensureTexture(dock);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, dock.canvas);
+        }
+        if (appState.show_telemetry && telemetryDirty && (time - lastTelemetryDrawMs > 66)) {
+          lastTelemetryDrawMs = time;
+          renderTelemetryCanvas();
+          const tel = panels.get("telemetry");
+          const tex = ensureTexture(tel);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tel.canvas);
+        }
+        for (const [camName, feed] of cameraFeeds.entries()) {
+          if (feed.dirty && feed.bitmap) {
+            const pCam = panels.get(`cam:${camName}`);
+            if (pCam) {
+              const tex = ensureTexture(pCam);
+              gl.bindTexture(gl.TEXTURE_2D, tex);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, feed.bitmap);
+              pCam.height = pCam.width * (feed.height / Math.max(1, feed.width));
+            }
+            feed.dirty = false;
+          }
+        }
+
+        const layer = xrSession.renderState.baseLayer;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+        // World-anchored Digital Twin & Robot Frame origin (stays where you place/lock it!)
+        const cy = Math.cos(twinPose.yaw), sy = Math.sin(twinPose.yaw);
+        const fwd = [-sy, 0, -cy];
+        const left = [-cy, 0, sy];
+        const gOrig = twinPose.pos;
+        const gX = v3Add(gOrig, v3Scale(fwd, 0.22 * twinPose.scale));
+        const gY = v3Add(gOrig, v3Scale(left, 0.14 * twinPose.scale));
+        const gZ = [gOrig[0], gOrig[1] + 0.14 * twinPose.scale, gOrig[2]];
+
+        // Amber base ring when unlocked so user clearly sees the twin is grabbable
+        const unlockRing = [];
+        if (!twinPose.locked) {
+          const segs = 24, r = 0.16 * twinPose.scale;
+          for (let i = 0; i < segs; i++) {
+            const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+            unlockRing.push(
+              gOrig[0] + Math.cos(a0) * r, gOrig[1] + 0.005, gOrig[2] + Math.sin(a0) * r,
+              gOrig[0] + Math.cos(a1) * r, gOrig[1] + 0.005, gOrig[2] + Math.sin(a1) * r
+            );
+          }
+        }
+
+        for (const view of viewerPose.views) {
+          const vpRect = layer.getViewport(view);
+          gl.viewport(vpRect.x, vpRect.y, vpRect.width, vpRect.height);
+          const vp = mat4Multiply(view.projectionMatrix, view.transform.inverse.matrix);
+
+          // 1. Calibrated Robot Frame Gizmo (+X green front, +Y red left, +Z blue up)
+          drawLines(vp, [...gOrig, ...gX], [0.15, 0.95, 0.45, 0.95]);
+          drawLines(vp, [...gOrig, ...gY], [0.95, 0.30, 0.30, 0.90]);
+          drawLines(vp, [...gOrig, ...gZ], [0.30, 0.60, 1.00, 0.90]);
+          if (unlockRing.length) drawLines(vp, unlockRing, [1.0, 0.78, 0.15, 0.95]);
+
+          // 2. Full Holistic 3D Digital Twin(s)
+          if (appState.show_twin && holisticModel) {
+            if (appState.mode === "bimanual") {
+              drawDigitalTwin(vp, v3Add(gOrig, v3Scale(left, 0.22 * twinPose.scale)), twinPose.yaw, twinJoints.left, twinPose.scale);
+              drawDigitalTwin(vp, v3Add(gOrig, v3Scale(left, -0.22 * twinPose.scale)), twinPose.yaw, twinJoints.right, twinPose.scale);
+            } else {
+              drawDigitalTwin(vp, gOrig, twinPose.yaw, twinJoints.right, twinPose.scale);
+            }
+          }
+
+          // 3. Controller laser rays
+          for (const r of raysToDraw) drawLines(vp, r.verts, r.color);
+
+          // 4. Floating AR panels (dock + movable Live Robot Data + LeRobot cameras)
+          for (const panel of panels.values()) {
+            if (panel.id === "dock" && !dockVisible) continue;
+            if (panel.id === "telemetry" && !appState.show_telemetry) continue;
+            drawPanel(vp, panel);
+          }
+        }
+      };
+
+      xrSession.requestAnimationFrame(onFrame);
+    }
+
+    function tickFps() {
+      sentFrames++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 500) {
+        fpsPill.textContent = `${Math.round((sentFrames * 1000) / (now - lastFpsTime))} Hz`;
+        sentFrames = 0;
+        lastFpsTime = now;
+      }
+    }
+
+    enterXrBtn.onclick = () => startXR().catch(err => {
+      xrStatus.textContent = `XR Err: ${err.message}`;
+      xrStatus.className = "pill err";
+    });
+
+    // -------------------------------------------------------------------------
+    // Desktop Simulator Mode
+    // -------------------------------------------------------------------------
+    let simActive = false, simGrip = false, simHome = false, simTimer = null;
+    const simGripBtn = document.getElementById("simGripBtn");
+    const simHomeBtn = document.getElementById("simHomeBtn");
+
+    function readSim(id, outId) {
+      const v = parseFloat(document.getElementById(id).value);
+      document.getElementById(outId).textContent = v.toFixed(2);
+      return v;
+    }
+
+    simToggleBtn.onclick = () => {
+      simActive = !simActive;
+      simPanel.style.display = simActive ? "block" : "none";
+      simToggleBtn.textContent = simActive ? "Stop Desktop Test" : "Desktop Test Mode";
+      if (simActive) {
+        simTimer = setInterval(() => {
+          const x = readSim("simX", "simXv"), y = readSim("simY", "simYv"), z = readSim("simZ", "simZv");
+          const yaw = readSim("simYaw", "simYawv"), trig = readSim("simTrig", "simTrigv");
+          latestHead = { pos: [0, 1.4, 0], quat: [0, 0, 0, 1], yaw };
+          const ctrl = { pos: [x, y, z], quat: [0, 0, 0, 1], grip: simGrip ? 1.0 : 0.0, trigger: trig, button_a: simHome, button_b: false, thumbstick: [0, 0] };
+          const payload = { type: "xr_frame", head: latestHead, controllers: { right: ctrl, left: ctrl } };
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload));
+          simHome = false;
+          tickFps();
+          telemetryEl.textContent = `SIM [${appState.control_target.toUpperCase()}] (${appState.mode}/${appState.hand})  pos=[${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}]  yaw=${(yaw*180/Math.PI).toFixed(0)}°  grip=${simGrip ? "ON" : "OFF"}  trig=${trig.toFixed(2)}`;
+        }, 33);
+      } else if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+      }
+    };
+    simGripBtn.onclick = () => {
+      simGrip = !simGrip;
+      simGripBtn.textContent = simGrip ? "Clutch: ON" : "Clutch: OFF";
+      simGripBtn.className = simGrip ? "active" : "secondary";
+    };
+    simHomeBtn.onclick = () => { simHome = true; };
+
+    connectWS();
+  })();
+  </script>
+</body>
+</html>

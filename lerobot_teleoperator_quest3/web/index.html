@@ -226,6 +226,7 @@
     const simPanel = document.getElementById("simPanel");
 
     let ws = null;
+    let initialLayoutApplied = false;
     let xrSession = null;
     let xrRefSpace = null;
     let gl = null;
@@ -398,7 +399,10 @@
           const msg = JSON.parse(evt.data);
           if (msg.type === "state") {
             Object.assign(appState, msg);
-            applySavedPanelLayout(appState.layout);
+            if (!initialLayoutApplied) {
+              applySavedPanelLayout(appState.layout);
+              initialLayoutApplied = true;
+            }
             update2DStatus();
           } else if (msg.type === "twin_state" && msg.arms) {
             if (msg.arms.left) twinJoints.left = msg.arms.left;
@@ -583,11 +587,12 @@
     }
 
     // -------------------------------------------------------------------------
-    // 3D Spatial AR Panels (Calibration Wizard / LeLab Dock + Movable Cameras)
+    // 3D Spatial AR Panels (Tabbed LeLab Control Dock + Movable Cameras/Data)
     // -------------------------------------------------------------------------
-    let arStep = "calibrate";
+    let dockTab = "calibrate"; // "teleop" | "twin" | "data" | "calibrate"
     let dockVisible = true;
     let dockDirty = true;
+    let panelsLocked = false;
     const panels = new Map();
     let grabState = null;
     const twinPose = { pos: [0.0, 0.95, -0.58], yaw: 0.0, scale: 1.0, locked: true, initialized: false };
@@ -829,22 +834,22 @@
 
       // Header drag bar
       ctx.fillStyle = "rgba(38, 49, 72, 0.95)";
-      roundRect(ctx, 8, 8, W - 16, 54, 16);
+      roundRect(ctx, 8, 8, W - 16, 48, 14);
       ctx.fill();
       ctx.fillStyle = "#eef2fb";
-      ctx.font = "bold 23px system-ui, sans-serif";
-      ctx.fillText(arStep === "calibrate" ? "AR Calibration Wizard" : "LeLab AR Control Dock", 24, 43);
+      ctx.font = "bold 21px system-ui, sans-serif";
+      ctx.fillText("Quest 3 AR Control Dock", 24, 39);
       ctx.fillStyle = isTwin ? "#c4b5fd" : "#2ecc71";
-      ctx.font = "bold 19px system-ui, sans-serif";
-      ctx.fillText(isTwin ? "[TWIN ONLY]" : "[LIVE ROBOT]", W - 168, 42);
+      ctx.font = "bold 18px system-ui, sans-serif";
+      ctx.fillText(isTwin ? "[TWIN ONLY]" : "[LIVE ROBOT]", W - 164, 39);
 
-      function addBtn(id, x, y, w, h, label, bg = "#253048", fg = "#eef2fb") {
+      function addBtn(id, x, y, w, h, label, bg = "#253048", fg = "#eef2fb", fontSize = 19) {
         dock.buttons.push({ id, u0: x / W, v0: y / H, u1: (x + w) / W, v1: (y + h) / H });
         ctx.fillStyle = hoveredBtnId === id ? "#5c9aff" : bg;
-        roundRect(ctx, x, y, w, h, 14);
+        roundRect(ctx, x, y, w, h, 12);
         ctx.fill();
         ctx.fillStyle = fg;
-        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.font = `bold ${fontSize}px system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, x + w / 2, y + h / 2);
@@ -852,128 +857,146 @@
         ctx.textBaseline = "alphabetic";
       }
 
-      if (arStep === "calibrate") {
-        ctx.fillStyle = "#c9d6ef";
-        ctx.font = "19px system-ui, sans-serif";
-        ctx.fillText("1. Control Target:", 26, 92);
-        addBtn("target_twin", 26, 102, 346, 52, "Digital Twin Only (Safe)", isTwin ? "#8b5cf6" : "#253048");
-        addBtn("target_robot", 394, 102, 348, 52, "Live Follower Robot + Twin", !isTwin ? "#2ecc71" : "#253048", !isTwin ? "#09180f" : "#eef2fb");
+      // Always-visible Safety & Target Bar
+      addBtn("target_toggle", 24, 66, 250, 50,
+        isTwin ? "Target: TWIN -> LIVE" : "Target: LIVE -> TWIN",
+        isTwin ? "#8b5cf6" : "#2ecc71", isTwin ? "#ffffff" : "#09180f", 18);
+      addBtn("pause", 286, 66, 210, 50, appState.paused ? "RESUME TELEOP" : "PAUSE TELEOP",
+        appState.paused ? "#2ecc71" : "#e67e22", "#ffffff", 18);
+      addBtn("shutdown", 508, 66, 236, 50, "POWER OFF / EXIT", "#c0392b", "#ffffff", 18);
 
+      // Sub-menu Tabs
+      const tabs = [
+        ["tab_teleop", "Teleop"],
+        ["tab_twin", "Digital Twin"],
+        ["tab_data", "Data & Lock"],
+        ["tab_calibrate", "AR Calibrate"],
+      ];
+      tabs.forEach(([tid, label], idx) => {
+        const active = dockTab === tid.slice(4);
+        addBtn(tid, 24 + idx * 183, 128, 173, 44, label,
+          active ? "#4f8cff" : "#1c2333", active ? "#ffffff" : "#9fb0cc", 18);
+      });
+
+      // Sub-menu divider
+      ctx.fillStyle = "#263147";
+      ctx.fillRect(24, 180, W - 48, 2);
+
+      // Sub-menu body (y = 194 .. 440)
+      if (dockTab === "teleop") {
+        addBtn("home", 24, 198, 228, 58, "Home (0°)", "#2a3b5c");
+        addBtn("toggle_ori", 268, 198, 228, 58, appState.orientation_enabled ? "Mode: 6-DoF" : "Mode: 3-DoF Pos", "#253048");
+        addBtn("swap_hand", 512, 198, 232, 58,
+          appState.mode === "bimanual" ? "Swap L/R Arms" : `Hand: ${appState.hand.toUpperCase()}`, "#253048");
+
+        addBtn("scale_dn", 24, 272, 170, 54, "Scale -", "#253048");
+        ctx.fillStyle = "#eef2fb";
+        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`Reach Scale: ${appState.position_scale.toFixed(2)}x`, 384, 304);
+        ctx.textAlign = "left";
+        addBtn("scale_up", 574, 272, 170, 54, "Scale +", "#253048");
+
+        const cams = (appState.devices && appState.devices.cameras) || [];
+        ctx.fillStyle = "#8da2c7";
+        ctx.font = "17px system-ui, sans-serif";
+        ctx.fillText("LeRobot Cameras:", 24, 356);
+        cams.slice(0, 4).forEach((c, idx) => {
+          addBtn(`cam_toggle:${c.name}`, 24 + idx * 182, 370, 170, 52,
+            `${c.name}: ${c.enabled ? "ON" : "OFF"}`, c.enabled ? "#2a4365" : "#1d222e", "#eef2fb", 17);
+        });
+        if (!cams.length) {
+          ctx.fillStyle = "#6e7b94";
+          ctx.fillText("No cameras streaming (attach via --robot.cameras or LeLab)", 24, 398);
+        }
+      } else if (dockTab === "twin") {
+        addBtn("toggle_twin", 24, 198, 352, 62, appState.show_twin ? "AR Digital Twin: VISIBLE" : "AR Digital Twin: HIDDEN",
+          appState.show_twin ? "#2a4365" : "#1d222e");
+        addBtn("lock_twin", 392, 198, 352, 62, twinPose.locked ? "Twin Position: LOCKED" : "Twin Position: UNLOCKED",
+          twinPose.locked ? "#253048" : "#f39c12", twinPose.locked ? "#eef2fb" : "#12100a");
+
+        addBtn("toggle_torque", 24, 278, 352, 62, appState.torque_relaxed ? "Motors: RELAXED (Tap to Lock)" : "Relax Real Arm Motors",
+          appState.torque_relaxed ? "#f39c12" : "#253048", appState.torque_relaxed ? "#12100a" : "#eef2fb");
+        addBtn("zero_twin", 392, 278, 352, 62, "Zero Real Arm -> Yellow Twin", "#00897b");
+
+        const ms = appState.robot_model_summary || {};
+        ctx.fillStyle = "#9fb3d4";
+        ctx.font = "17px system-ui, sans-serif";
+        ctx.fillText(`Model: ${ms.name || "loading"}  |  ${ms.links || 0} links, ${ms.joints || 0} joints, ${ms.total_mass_kg || 0} kg  |  STLs ${meshesLoadedCount}/${meshesTotalCount}`, 24, 382);
+        ctx.fillStyle = "#7e91b3";
+        ctx.fillText("Align tip: Tap Home (0°) -> Relax Arm -> match real arm to yellow twin -> Zero Real Arm.", 24, 414);
+      } else if (dockTab === "data") {
+        addBtn("toggle_tel", 24, 198, 352, 62, appState.show_telemetry ? "Live Robot Data Panel: ON" : "Live Robot Data Panel: OFF",
+          appState.show_telemetry ? "#2a4365" : "#1d222e");
+        addBtn("save_data", 392, 198, 352, 62, "Save Live Data Log (.json)", "#2e7d32");
+
+        addBtn("lock_panels", 24, 278, 352, 62, panelsLocked ? "AR UI Panels: LOCKED" : "AR UI Panels: UNLOCKED",
+          panelsLocked ? "#253048" : "#4f8cff");
+        addBtn("save_layout", 392, 278, 352, 62, "Save AR Panel & Twin Layout", "#253048");
+
+        ctx.fillStyle = "#9fb3d4";
+        ctx.font = "17px system-ui, sans-serif";
+        const lastLog = appState.last_saved_telemetry ? `Last saved log: logs/${appState.last_saved_telemetry}` : "No telemetry log saved yet this session.";
+        ctx.fillText(lastLog, 24, 382);
+        ctx.fillStyle = "#7e91b3";
+        ctx.fillText("Lock panels after arranging cameras & Live Data so Trigger never moves them accidentally.", 24, 414);
+      } else {
+        // AR Calibration Wizard tab
         ctx.fillStyle = "#c9d6ef";
-        ctx.font = "19px system-ui, sans-serif";
-        ctx.fillText("2. Master Hand (or pull Trigger on desired controller):", 26, 180);
-        addBtn("mode_left", 26, 190, 224, 52, "Single: Left",
+        ctx.font = "18px system-ui, sans-serif";
+        ctx.fillText("1. Select Master Controller (or pull Trigger on desired hand):", 24, 214);
+        addBtn("mode_left", 24, 226, 232, 54, "Single: Left",
           (appState.mode === "single" && appState.hand === "left") ? "#2ecc71" : "#253048",
           (appState.mode === "single" && appState.hand === "left") ? "#09180f" : "#eef2fb");
-        addBtn("mode_right", 272, 190, 224, 52, "Single: Right",
+        addBtn("mode_right", 268, 226, 232, 54, "Single: Right",
           (appState.mode === "single" && appState.hand === "right") ? "#2ecc71" : "#253048",
           (appState.mode === "single" && appState.hand === "right") ? "#09180f" : "#eef2fb");
-        addBtn("mode_bi", 518, 190, 224, 52, "Bimanual (Both)",
+        addBtn("mode_bi", 512, 226, 232, 54, "Bimanual (Both)",
           appState.mode === "bimanual" ? "#2ecc71" : "#253048",
           appState.mode === "bimanual" ? "#09180f" : "#eef2fb");
 
         ctx.fillStyle = "#c9d6ef";
-        ctx.font = "19px system-ui, sans-serif";
-        ctx.fillText("3. Face robot FRONT (+X), tap Set Front. 4. Optional: align real arm to yellow twin:", 26, 268);
-        addBtn("cal_front", 26, 280, 270, 56, `Set Front [${(appState.head_yaw_rad * 180 / Math.PI).toFixed(0)}°]`, "#4f8cff");
-        addBtn("toggle_torque", 308, 280, 198, 56, appState.torque_relaxed ? "Torque: OFF" : "Relax Arm",
-          appState.torque_relaxed ? "#f39c12" : "#253048", appState.torque_relaxed ? "#12100a" : "#eef2fb");
-        addBtn("zero_twin", 518, 280, 224, 56, "Zero Arm -> Twin", "#00897b");
+        ctx.fillText("2. Face the robot's FRONT (+X) and tap Set Front:", 24, 314);
+        addBtn("cal_front", 24, 326, 456, 62, `Set Front (+X)   [Current: ${(appState.head_yaw_rad * 180 / Math.PI).toFixed(0)}°]`, "#4f8cff");
+        addBtn("tab_teleop", 496, 326, 248, 62, "Done -> Teleop", "#2ecc71", "#09180f");
 
-        addBtn("go_dock", 26, 352, 716, 56, "Finish Calibration & Open Control Dock ->", "#2ecc71", "#09180f");
-
-        // Live contextual instruction banner
-        const hintBg = appState.torque_relaxed ? "rgba(243, 156, 18, 0.2)" : "rgba(38, 49, 72, 0.65)";
-        ctx.fillStyle = hintBg;
-        roundRect(ctx, 26, 424, W - 52, 92, 12);
-        ctx.fill();
-        ctx.fillStyle = appState.torque_relaxed ? "#ffd166" : "#b9c8e3";
+        ctx.fillStyle = "#7e91b3";
         ctx.font = "17px system-ui, sans-serif";
-        if (appState.torque_relaxed) {
-          ctx.fillText("MOTORS RELAXED: Hold your real arm in the exact ┌ L-pose matching the", 40, 456);
-          ctx.fillText("yellow digital twin, then tap 'Zero Arm -> Twin' to save & re-enable torque.", 40, 484);
-        } else {
-          ctx.fillText("Controls: Hold Grip = move arm | Trigger = gripper | A/X = Home | B/Y = 6-DoF", 40, 454);
-          ctx.fillText("UI: Point + Trigger to drag panels | Stick Y = resize | Stick Click = hide dock", 40, 482);
-          ctx.fillText("To fix arm offset: tap 'Relax Arm', align real arm to yellow twin, tap 'Zero Arm -> Twin'.", 40, 506);
-        }
-      } else {
-        addBtn("target_toggle", 26, 80, 210, 62,
-          isTwin ? "-> LIVE ROBOT" : "-> TWIN ONLY",
-          isTwin ? "#8b5cf6" : "#2ecc71", isTwin ? "#ffffff" : "#09180f");
-        addBtn("pause", 248, 80, 152, 62, appState.paused ? "RESUME" : "PAUSE",
-          appState.paused ? "#2ecc71" : "#e67e22");
-        addBtn("home", 412, 80, 146, 62, "Home (0°)", "#253048");
-        addBtn("shutdown", 570, 80, 172, 62, "POWER OFF", "#c0392b");
-
-        addBtn("scale_dn", 26, 162, 120, 56, "Scale -", "#253048");
-        ctx.fillStyle = "#eef2fb";
-        ctx.font = "bold 20px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(`${appState.position_scale.toFixed(2)}x`, 206, 196);
-        ctx.textAlign = "left";
-        addBtn("scale_up", 266, 162, 120, 56, "Scale +", "#253048");
-        addBtn("toggle_twin", 400, 162, 152, 56, appState.show_twin ? "Twin: ON" : "Twin: OFF",
-          appState.show_twin ? "#2a4365" : "#1d222e");
-        addBtn("lock_twin", 564, 162, 178, 56, twinPose.locked ? "Twin: LOCKED" : "Twin: UNLOCKED",
-          twinPose.locked ? "#253048" : "#f39c12", twinPose.locked ? "#eef2fb" : "#12100a");
-
-        addBtn("open_cal", 26, 238, 108, 56, "Recal", "#4f8cff");
-        addBtn("toggle_torque", 142, 238, 126, 56, appState.torque_relaxed ? "Torque ON" : "Relax Arm",
-          appState.torque_relaxed ? "#f39c12" : "#253048", appState.torque_relaxed ? "#12100a" : "#eef2fb");
-        addBtn("zero_twin", 276, 238, 134, 56, "Zero->Twin", "#00897b");
-        addBtn("toggle_tel", 418, 238, 114, 56, appState.show_telemetry ? "Data:ON" : "Data:OFF",
-          appState.show_telemetry ? "#2a4365" : "#1d222e");
-        addBtn("save_data", 540, 238, 102, 56, "Save", "#2e7d32");
-        addBtn("save_layout", 650, 238, 92, 56, "UI", "#253048");
-
-        const ms = appState.robot_model_summary || {};
-        ctx.fillStyle = "#9fb3d4";
-        ctx.font = "18px system-ui, sans-serif";
-        ctx.fillText(`Twin: ${ms.name || "-"} | ${ms.links || 0} links, ${ms.joints || 0} joints, ${ms.total_mass_kg || 0} kg | STLs ${meshesLoadedCount}/${meshesTotalCount}`, 26, 332);
-
-        const cams = (appState.devices && appState.devices.cameras) || [];
-        ctx.fillStyle = "#8da2c7";
-        ctx.fillText("LeRobot Cameras (point + Trigger to drag in AR):", 26, 368);
-        cams.slice(0, 4).forEach((c, idx) => {
-          addBtn(`cam_toggle:${c.name}`, 26 + idx * 182, 384, 170, 54,
-            `${c.name}: ${c.enabled ? "ON" : "OFF"}`, c.enabled ? "#2a4365" : "#1d222e");
-        });
-        if (!cams.length) {
-          ctx.fillStyle = "#6e7b94";
-          ctx.fillText("No cameras streaming — attach via --robot.cameras or LeLab", 26, 418);
-        }
-        // Dynamic live instruction banner at bottom of Control Dock
-        let bannerBg = "rgba(38, 49, 72, 0.65)";
-        let bannerFg = "#b9c8e3";
-        let line1 = isTwin
-          ? "TWIN ONLY: Hold Grip to move twin | Trigger = gripper | A/X = Home | Stick click = hide"
-          : "LIVE ROBOT: Hold Grip to move arm | Trigger = gripper | A/X = Home | B/Y = 6-DoF";
-        let line2 = "Align real arm: Home (0°) -> Relax Arm -> match yellow twin -> Zero->Twin | POWER OFF exits cleanly";
-        if (appState.torque_relaxed) {
-          bannerBg = "rgba(243, 156, 18, 0.22)";
-          bannerFg = "#ffd166";
-          line1 = "MOTORS RELAXED: Hold real arm in exact ┌ L-pose matching yellow twin, then tap Zero->Twin";
-          line2 = "Tap 'Torque ON' to re-enable motors without changing offsets.";
-        } else if (!twinPose.locked) {
-          bannerBg = "rgba(243, 156, 18, 0.22)";
-          bannerFg = "#ffd166";
-          line1 = "TWIN UNLOCKED: Point at yellow twin + hold Trigger to move it in 3D space";
-          line2 = "While holding: Stick Y = scale | Stick X = rotate | Tap 'Twin: UNLOCKED' to relock.";
-        } else if (appState.paused) {
-          bannerBg = "rgba(231, 76, 60, 0.22)";
-          bannerFg = "#ff9e96";
-          line1 = "TELEOP PAUSED: Arm is holding safely. Tap RESUME to continue or POWER OFF to exit.";
-          line2 = "Point + Trigger on cameras/Live Data/bar to move | Stick Y = resize | UI = save layout.";
-        }
-        ctx.fillStyle = bannerBg;
-        roundRect(ctx, 26, 452, W - 52, 68, 12);
-        ctx.fill();
-        ctx.fillStyle = bannerFg;
-        ctx.font = "16px system-ui, sans-serif";
-        ctx.fillText(line1, 38, 480);
-        ctx.fillText(line2, 38, 506);
+        ctx.fillText("Need to align real arm to the yellow twin? Open the 'Digital Twin' tab above.", 24, 422);
       }
+
+      // Dynamic live instruction banner (always shown at bottom)
+      let bannerBg = "rgba(38, 49, 72, 0.65)";
+      let bannerFg = "#b9c8e3";
+      let line1 = isTwin
+        ? "TWIN ONLY: Hold Grip to move twin | Trigger = gripper | A/X = Home | Stick click = hide dock"
+        : "LIVE ROBOT: Hold Grip to move arm | Trigger = gripper | A/X = Home | B/Y = 6-DoF/3-DoF";
+      let line2 = panelsLocked
+        ? "AR Panels LOCKED (unlock in 'Data & Lock' tab to reposition cameras or Live Data)."
+        : "AR Panels UNLOCKED: Point + Trigger on cameras, Live Data, or top bar to move | Stick Y = resize.";
+      if (appState.torque_relaxed) {
+        bannerBg = "rgba(243, 156, 18, 0.22)";
+        bannerFg = "#ffd166";
+        line1 = "MOTORS RELAXED: Hold real arm in exact ┌ L-pose matching yellow twin, then tap Zero Real Arm.";
+        line2 = "Or tap 'Motors: RELAXED' in Digital Twin tab to re-enable torque without changing offsets.";
+      } else if (!twinPose.locked) {
+        bannerBg = "rgba(243, 156, 18, 0.22)";
+        bannerFg = "#ffd166";
+        line1 = "TWIN UNLOCKED (ARM STOPPED): Hold GRIP anywhere to move twin | Stick Y = scale | Stick X = rotate";
+        line2 = "Arm teleop is paused while unlocked. Tap 'Twin Position: UNLOCKED' to relock & resume.";
+      } else if (appState.paused) {
+        bannerBg = "rgba(231, 76, 60, 0.22)";
+        bannerFg = "#ff9e96";
+        line1 = "TELEOP PAUSED: Arm is holding safely. Tap RESUME TELEOP or POWER OFF / EXIT.";
+        line2 = "Use the tabs above for Teleop, Digital Twin, Data & Lock, or AR Calibrate.";
+      }
+      ctx.fillStyle = bannerBg;
+      roundRect(ctx, 24, 452, W - 48, 68, 12);
+      ctx.fill();
+      ctx.fillStyle = bannerFg;
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.fillText(line1, 36, 480);
+      ctx.fillText(line2, 36, 506);
 
       dockDirty = false;
     }
@@ -989,11 +1012,17 @@
     }
 
     function handleDockButton(btnId) {
-      if (btnId === "target_twin") sendCommand("set_control_target", { target: "twin" });
+      if (btnId.startsWith("tab_")) { dockTab = btnId.slice(4); dockDirty = true; }
+      else if (btnId === "target_twin") sendCommand("set_control_target", { target: "twin" });
       else if (btnId === "target_robot") sendCommand("set_control_target", { target: "robot" });
       else if (btnId === "target_toggle") sendCommand("set_control_target", { target: appState.control_target === "twin" ? "robot" : "twin" });
       else if (btnId === "toggle_twin") sendCommand("set_params", { show_twin: !appState.show_twin });
       else if (btnId === "lock_twin") { twinPose.locked = !twinPose.locked; dockDirty = true; }
+      else if (btnId === "lock_panels") { panelsLocked = !panelsLocked; dockDirty = true; }
+      else if (btnId === "swap_hand") {
+        if (appState.mode === "bimanual") sendCommand("swap_bimanual");
+        else sendCommand("set_hand", { hand: appState.hand === "right" ? "left" : "right" });
+      }
       else if (btnId === "mode_left") { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "left" }); }
       else if (btnId === "mode_right") { sendCommand("set_mode", { mode: "single" }); sendCommand("set_hand", { hand: "right" }); }
       else if (btnId === "mode_bi") sendCommand("set_mode", { mode: "bimanual" });
@@ -1001,8 +1030,6 @@
         twinPose.yaw = latestHead.yaw;
         sendCommand("calibrate_front", { head_yaw: latestHead.yaw });
       }
-      else if (btnId === "go_dock") { arStep = "dock"; dockDirty = true; }
-      else if (btnId === "open_cal") { arStep = "calibrate"; placeDockInFrontOfHead(); dockDirty = true; }
       else if (btnId === "pause") sendCommand("set_params", { paused: !appState.paused });
       else if (btnId === "home") sendCommand("home");
       else if (btnId === "shutdown") sendCommand("shutdown");
@@ -1267,7 +1294,7 @@
       xrStatus.textContent = `XR: Active (${mode})`;
       xrStatus.className = "pill ok";
       enterXrBtn.textContent = "Exit AR";
-      arStep = appState.calibrated ? "dock" : "calibrate";
+      dockTab = appState.calibrated ? "teleop" : "calibrate";
       dockVisible = true;
       dockDirty = true;
       let placedInitialDock = false;
@@ -1346,29 +1373,28 @@
             const hit = intersectPanel(rayOrigin, rayDir, panel);
             if (hit && (!bestHit || hit.t < bestHit.t)) bestHit = hit;
           }
-          // When Digital Twin is UNLOCKED, allow pointing at its 3D volume to grab & move it
-          let twinHit = null;
-          if (!bestHit && appState.show_twin && !twinPose.locked) {
-            const center = [twinPose.pos[0], twinPose.pos[1] + 0.14 * twinPose.scale, twinPose.pos[2]];
-            twinHit = intersectSphere(rayOrigin, rayDir, center, 0.28 * twinPose.scale);
-          }
-
+          // When Digital Twin is UNLOCKED, arm teleop is STOPPED and holding GRIP anywhere moves/scales/rotates the twin!
           const trigDown = triggerVal > 0.7;
           const trigPressedEdge = trigDown && !prevTrigger[hand];
           prevTrigger[hand] = trigDown;
+          const gripDown = gripVal >= 0.5;
 
           if (grabState && grabState.hand === hand) {
-            if (!trigDown) {
+            if (grabState.panelId === "__twin__") {
+              if (!gripDown || twinPose.locked) {
+                grabState = null;
+              } else {
+                const handDelta = v3Sub([p.x, p.y, p.z], grabState.handStart);
+                twinPose.pos = v3Add(grabState.twinStart, handDelta);
+                if (Math.abs(thumbY) > 0.15) {
+                  twinPose.scale = Math.min(2.2, Math.max(0.4, twinPose.scale - thumbY * 0.015));
+                }
+                if (Math.abs(thumbX) > 0.15) {
+                  twinPose.yaw -= thumbX * 0.035;
+                }
+              }
+            } else if (!trigDown) {
               grabState = null;
-            } else if (grabState.panelId === "__twin__") {
-              if (Math.abs(thumbY) > 0.15) {
-                twinPose.scale = Math.min(2.2, Math.max(0.4, twinPose.scale - thumbY * 0.015));
-              }
-              if (Math.abs(thumbX) > 0.15) {
-                twinPose.yaw -= thumbX * 0.035;
-              }
-              const targetPt = v3Add(rayOrigin, v3Scale(rayDir, grabState.dist));
-              twinPose.pos = v3Add(targetPt, grabState.offset);
             } else {
               const pDrag = panels.get(grabState.panelId);
               if (!pDrag) {
@@ -1391,32 +1417,42 @@
                   break;
                 }
               }
-              if (!hoveredBtn && bestHit.v < 0.12 && trigPressedEdge) {
+              if (!hoveredBtn && !panelsLocked && bestHit.v < 0.11 && trigPressedEdge) {
                 grabState = { hand, panelId: "dock", dist: bestHit.t, offset: v3Sub(bestHit.panel.pos, bestHit.hit) };
               }
-            } else if ((bestHit.panel.kind === "camera" || bestHit.panel.kind === "telemetry") && trigPressedEdge) {
+            } else if (!panelsLocked && (bestHit.panel.kind === "camera" || bestHit.panel.kind === "telemetry") && trigPressedEdge) {
               grabState = { hand, panelId: bestHit.panel.id, dist: bestHit.t, offset: v3Sub(bestHit.panel.pos, bestHit.hit) };
             }
-          } else if (twinHit && trigPressedEdge) {
-            grabState = { hand, panelId: "__twin__", dist: twinHit.t, offset: v3Sub(twinPose.pos, twinHit.hit) };
-          } else if (arStep === "calibrate" && trigPressedEdge && appState.mode === "single") {
+          } else if (!twinPose.locked && appState.show_twin && gripDown) {
+            // Direct 1:1 hand-grab of the unlocked Digital Twin with Grip button (no aiming needed!)
+            grabState = {
+              hand,
+              panelId: "__twin__",
+              handStart: [p.x, p.y, p.z],
+              twinStart: twinPose.pos.slice(0, 3),
+            };
+          } else if (dockTab === "calibrate" && trigPressedEdge && appState.mode === "single") {
             sendCommand("set_hand", { hand });
           }
 
+          const twinEditMode = !twinPose.locked;
           let rayCol = [0.3, 0.6, 1.0, 0.85];
           if (appState.paused) rayCol = [0.95, 0.25, 0.25, 0.9];
           else if (grabState && grabState.hand === hand) rayCol = [1.0, 0.85, 0.2, 0.95];
-          else if (bestHit || twinHit) rayCol = [0.2, 0.95, 0.95, 0.95];
-          else if (gripVal >= 0.5) rayCol = appState.control_target === "twin" ? [0.68, 0.45, 1.0, 0.95] : [0.2, 0.95, 0.45, 0.95];
+          else if (bestHit) rayCol = [0.2, 0.95, 0.95, 0.95];
+          else if (twinEditMode) rayCol = [1.0, 0.65, 0.15, 0.9];
+          else if (gripDown) rayCol = appState.control_target === "twin" ? [0.68, 0.45, 1.0, 0.95] : [0.2, 0.95, 0.45, 0.95];
 
-          const rayLen = bestHit ? bestHit.t : (twinHit ? twinHit.t : 0.45);
+          const rayLen = bestHit ? bestHit.t : 0.45;
           raysToDraw.push({ verts: [...rayOrigin, ...v3Add(rayOrigin, v3Scale(rayDir, rayLen))], color: rayCol });
 
+          // Suppress all arm teleop while Digital Twin is UNLOCKED (STOP state) or clicking/dragging UI
+          const blockTeleop = twinEditMode || Boolean(bestHit) || Boolean(grabState && grabState.hand === hand);
           controllersPayload[hand] = {
             pos: [p.x, p.y, p.z],
             quat: [q.x, q.y, q.z, q.w],
-            trigger: (bestHit || twinHit || (grabState && grabState.hand === hand)) ? 0.0 : triggerVal,
-            grip: (grabState && grabState.hand === hand) ? 0.0 : gripVal,
+            trigger: blockTeleop ? 0.0 : triggerVal,
+            grip: blockTeleop ? 0.0 : gripVal,
             button_a: btnA,
             button_b: btnB,
             thumbstick: [thumbX, thumbY],

@@ -18,16 +18,11 @@ pip install -e .\lerobot_teleoperator_quest3
 
 ## Run
 
-**Single-arm SO-101 (starts safely in Twin-Only mode; switch to Live Robot inside AR):**
-```powershell
-lerobot-teleoperate `
-  --robot.type=so101_follower `
-  --robot.port=COM4 `
-  --robot.cameras="{ front: {type: opencv, index_or_path: 0, width: 640, height: 360, fps: 30}}" `
-  --teleop.type=quest3_leader `
-  --teleop.mode=single `
-  --teleop.control_target=twin
+**Single-arm SO-101 with multiple cameras (Anaconda Prompt / `cmd.exe`):**
+```bat
+lerobot-teleoperate --robot.type=so101_follower --robot.port=COM3 --robot.id=so101_follower --robot.cameras="{ front: {type: opencv, index_or_path: 0, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}}" --teleop.type=quest3_leader --teleop.control_target=twin
 ```
+*(Add as many cameras as you want — e.g. `front`, `wrist`, `top` — each automatically spawns its own movable, resizable AR screen arranged in an upper arc.)*
 
 **Bimanual SO-101:**
 ```powershell

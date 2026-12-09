@@ -294,10 +294,13 @@ class RobotCameraBridge:
                         self._discovered_cameras = cams
 
             with self._lock:
-                all_cams = dict(self._discovered_cameras)
+                all_cams: dict[str, Any] = {}
+                for r in self._discovered_robots:
+                    all_cams.update(_collect_cameras_from_robot(r))
                 for r in self._explicit_robots:
                     all_cams.update(_collect_cameras_from_robot(r))
                 all_cams.update(self._explicit_cameras)
+                self._discovered_cameras = dict(all_cams)
                 disabled = set(self._disabled_cameras)
 
             for name, cam in all_cams.items():

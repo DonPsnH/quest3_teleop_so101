@@ -626,22 +626,33 @@
       const existingCams = [...panels.values()].filter(p => p.kind === "camera").length;
       const saved = appState.layout && appState.layout[id];
       const yaw = latestHead.yaw || appState.head_yaw_rad || 0;
-      const fwd = [-Math.sin(yaw), 0, -Math.cos(yaw)];
-      const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
-      const sideOffset = (existingCams % 2 === 0 ? 0.38 : -0.38) * (1 + Math.floor(existingCams / 2) * 0.6);
+      // Fan multiple cameras in a clean upper arc so they never overlap each other or the arm
+      const arcAngles = [0.42, -0.42, 0.0, 0.78, -0.78, 0.22];
+      const ang = arcAngles[existingCams % arcAngles.length];
+      const dist = 0.92;
+      const panelYaw = yaw + ang;
+      const dirX = -Math.sin(panelYaw);
+      const dirZ = -Math.cos(panelYaw);
+      const rowLift = existingCams >= 3 ? 0.34 : 0.14;
       const defaultPos = [
-        latestHead.pos[0] + fwd[0] * 0.85 + right[0] * sideOffset,
-        latestHead.pos[1] + 0.08,
-        latestHead.pos[2] + fwd[2] * 0.85 + right[2] * sideOffset,
+        latestHead.pos[0] + dirX * dist,
+        latestHead.pos[1] + rowLift,
+        latestHead.pos[2] + dirZ * dist,
       ];
       panels.set(id, {
         id, kind: "camera", camName,
         pos: saved ? saved.pos : defaultPos,
-        yaw: saved ? saved.yaw : yaw,
-        pitch: saved ? saved.pitch : 0.0,
-        width: 0.42, height: 0.32, scale: saved ? saved.scale : 1.0,
+        yaw: saved ? saved.yaw : panelYaw,
+        pitch: saved ? saved.pitch : -0.05,
+        width: 0.40, height: 0.30, scale: saved ? saved.scale : 1.0,
         tex: null, buttons: [],
       });
+    }
+
+    function isCameraEnabled(camName) {
+      const cams = (appState.devices && appState.devices.cameras) || [];
+      const entry = cams.find(c => c.name === camName);
+      return entry ? Boolean(entry.enabled) : true;
     }
 
     function applySavedPanelLayout(layout) {
@@ -900,14 +911,18 @@
         const cams = (appState.devices && appState.devices.cameras) || [];
         ctx.fillStyle = "#8da2c7";
         ctx.font = "17px system-ui, sans-serif";
-        ctx.fillText("LeRobot Cameras:", 24, 356);
-        cams.slice(0, 4).forEach((c, idx) => {
-          addBtn(`cam_toggle:${c.name}`, 24 + idx * 182, 370, 170, 52,
-            `${c.name}: ${c.enabled ? "ON" : "OFF"}`, c.enabled ? "#2a4365" : "#1d222e", "#eef2fb", 17);
+        ctx.fillText(`LeRobot Cameras (${cams.length} connected):`, 24, 344);
+        cams.slice(0, 6).forEach((c, idx) => {
+          const col = idx % 3;
+          const row = Math.floor(idx / 3);
+          const btnH = cams.length > 3 ? 40 : 52;
+          const gapY = cams.length > 3 ? 46 : 56;
+          addBtn(`cam_toggle:${c.name}`, 24 + col * 244, 356 + row * gapY, 232, btnH,
+            `${c.name}: ${c.enabled ? "ON" : "OFF"}`, c.enabled ? "#2a4365" : "#1d222e", "#eef2fb", 16);
         });
         if (!cams.length) {
           ctx.fillStyle = "#6e7b94";
-          ctx.fillText("No cameras streaming (attach via --robot.cameras or LeLab)", 24, 398);
+          ctx.fillText("No cameras streaming (attach via --robot.cameras or LeLab)", 24, 392);
         }
       } else if (dockTab === "twin") {
         addBtn("toggle_twin", 24, 198, 352, 62, appState.show_twin ? "AR Digital Twin: VISIBLE" : "AR Digital Twin: HIDDEN",
@@ -1370,6 +1385,7 @@
           for (const panel of panels.values()) {
             if (panel.id === "dock" && !dockVisible) continue;
             if (panel.id === "telemetry" && !appState.show_telemetry) continue;
+            if (panel.kind === "camera" && !isCameraEnabled(panel.camName)) continue;
             const hit = intersectPanel(rayOrigin, rayDir, panel);
             if (hit && (!bestHit || hit.t < bestHit.t)) bestHit = hit;
           }
@@ -1551,6 +1567,7 @@
           for (const panel of panels.values()) {
             if (panel.id === "dock" && !dockVisible) continue;
             if (panel.id === "telemetry" && !appState.show_telemetry) continue;
+            if (panel.kind === "camera" && !isCameraEnabled(panel.camName)) continue;
             drawPanel(vp, panel);
           }
         }

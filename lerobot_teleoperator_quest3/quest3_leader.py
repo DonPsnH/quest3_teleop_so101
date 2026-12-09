@@ -508,6 +508,33 @@ class Quest3Leader(Teleoperator):
                 new_offsets[prefix] = arm_off
         if new_offsets:
             self._auto_offsets = new_offsets
+            # Tighten IK joint limits to the physical follower's actual calibrated [range_min, range_max]
+            # so IK never commands a joint past its physical stop (e.g. elbow_flex hitting -69 deg).
+            primary_cal = cals.get("", next(iter(cals.values()), {}))
+            for idx, name in enumerate(self._joint_names):
+                if name not in primary_cal:
+                    continue
+                r_min, r_max = primary_cal[name]
+                mid = 0.5 * (r_min + r_max)
+                if self.config.use_degrees:
+                    phys_lo_deg = (r_min - mid) * 360.0 / 4095.0
+                    phys_hi_deg = (r_max - mid) * 360.0 / 4095.0
+                else:
+                    phys_lo_deg, phys_hi_deg = -100.0, 100.0
+                off = self._effective_joint_offset(name, "")
+                sign = self.config.joint_signs.get(name, 1.0)
+                if abs(sign) > 1e-6:
+                    a = (phys_lo_deg - off) / sign
+                    b = (phys_hi_deg - off) / sign
+                    lo_rad = math.radians(min(a, b)) if self.config.use_degrees else (min(a, b) / self.config.rad_to_norm_scale)
+                    hi_rad = math.radians(max(a, b)) if self.config.use_degrees else (max(a, b) / self.config.rad_to_norm_scale)
+                    # Intersect physical calibrated limits with URDF limits (with 2 deg safety margin)
+                    margin = math.radians(2.0)
+                    new_lo = max(float(self.ik.lower[idx]), lo_rad + margin)
+                    new_hi = min(float(self.ik.upper[idx]), hi_rad - margin)
+                    if new_hi > new_lo + 0.05:
+                        self.ik.lower[idx] = new_lo
+                        self.ik.upper[idx] = new_hi
             if not self._logged_auto_offsets:
                 self._logged_auto_offsets = True
                 rounded = {p: {k: round(v, 2) for k, v in m.items()} for p, m in new_offsets.items()}
@@ -635,7 +662,12 @@ class Quest3Leader(Teleoperator):
                     "orientation_enabled": self._orientation_enabled,
                     "joint_signs": dict(self.config.joint_signs),
                     "joint_offsets": dict(self.config.joint_offsets),
+                    "custom_offsets": dict(self._custom_offsets),
                     "auto_calibration_offsets": self._auto_offsets,
+                    "ik_limits_deg": {
+                        n: [round(math.degrees(float(self.ik.lower[i])), 1), round(math.degrees(float(self.ik.upper[i])), 1)]
+                        for i, n in enumerate(self._joint_names)
+                    },
                 },
                 "latest_snapshot": {
                     "cmd_action": cmd_action,

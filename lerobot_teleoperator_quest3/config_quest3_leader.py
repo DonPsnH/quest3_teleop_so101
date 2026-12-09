@@ -31,7 +31,7 @@ class Quest3LeaderConfig(TeleoperatorConfig):
 
     # Mapping & safety
     position_scale: float = 0.65  # Scale human hand motion down to arm reach
-    orientation_weight: float = 0.35  # 0.0 = position-only, >0 = 6-DoF weighted IK
+    orientation_weight: float = 0.15  # Gentle 6-DoF weighting suited for 5-DoF arms (0.0 = pos-only)
     grip_threshold: float = 0.5  # Squeeze threshold to engage teleop clutch
     invert_gripper: bool = True  # True: squeezing trigger closes the gripper
     head_yaw_offset_rad: float = 0.0  # Updated live when user calibrates "Front" in AR

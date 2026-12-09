@@ -320,16 +320,25 @@ class SerialArmIK:
         target_rot: np.ndarray,
         q_init: np.ndarray,
         *,
-        orientation_weight: float = 0.35,
+        orientation_weight: float = 0.15,
         max_iters: int = 25,
         damping: float = 0.08,
         pos_tol: float = 1e-4,
         max_step_rad: float | None = None,
+        posture_weight: float = 0.02,
+        q_rest: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Solve weighted Damped Least-Squares IK warm-started from ``q_init``."""
+        """Solve weighted Damped Least-Squares IK warm-started from ``q_init``.
+
+        Includes a small nullspace posture regularization toward ``q_rest`` (default: mid-range)
+        so a 5-DoF arm does not wind ``wrist_flex`` / ``wrist_roll`` into hard joint limits
+        when chasing unreachable 6-DoF orientations.
+        """
         q = np.clip(np.asarray(q_init, dtype=np.float64).copy(), self.lower, self.upper)
         w = np.array([1.0, 1.0, 1.0, orientation_weight, orientation_weight, orientation_weight], dtype=np.float64)
         lam2_eye = (damping * damping) * np.eye(6, dtype=np.float64)
+        rest = np.zeros(self.n_dof, dtype=np.float64) if q_rest is None else np.asarray(q_rest, dtype=np.float64)
+        eye_n = np.eye(self.n_dof, dtype=np.float64)
 
         for _ in range(max_iters):
             pos, rot, J = self.fk_and_jacobian(q)
@@ -344,9 +353,12 @@ class SerialArmIK:
 
             err = np.concatenate([e_pos, e_rot]) * w
             Jw = J * w[:, None]
-            # Solve (Jw Jw^T + lam^2 I) y = err, then dq = Jw^T y
             A = Jw @ Jw.T + lam2_eye
-            dq = Jw.T @ np.linalg.solve(A, err)
+            J_pinv = Jw.T @ np.linalg.inv(A)
+            dq = J_pinv @ err
+            if posture_weight > 0.0:
+                null_proj = eye_n - J_pinv @ Jw
+                dq = dq + posture_weight * (null_proj @ (rest - q))
             q = np.clip(q + dq, self.lower, self.upper)
 
         if max_step_rad is not None and max_step_rad > 0.0:
